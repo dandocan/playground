@@ -28,6 +28,7 @@ Four separate problems stacked on top of each other, each hiding the next. Three
 - The whole workspace, including `web`, now installs with a hoisted `node_modules`. Run `pnpm install` once after pulling.
 - Providers injected by constructor type in the API need an explicit `@Inject(...)` to work under `vercel dev`.
 - `apps/api/src/package.json` is a workaround for packaging and can be removed if Vercel starts keeping the real `package.json` next to the compiled output.
+- Recurrence (pnpm 12): `/api` failed again with the same `Cannot find package '@nestjs/core'` error after the `packageManager` bump to `pnpm@12`. pnpm 11 and later ignore `node-linker` in `.npmrc` (`node_modules/.modules.yaml` showed `nodeLinker: isolated`), so the hoisting silently stopped. The setting now lives in `pnpm-workspace.yaml` as `nodeLinker: hoisted` and the `.npmrc` is removed. After a `packageManager` change, check that `node_modules/@nestjs/core` exists at the repo root.
 
 ## Lessons
 
