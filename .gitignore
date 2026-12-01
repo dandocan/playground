@@ -6,9 +6,9 @@ coverage/
 *.log
 .env
 .env.*
-!.env.example
 .DS_Store
 .vercel
 storybook-static/
 .env*
+!.env.example
 .neon

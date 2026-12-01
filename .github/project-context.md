@@ -15,6 +15,7 @@ See the [README](../README.md) for setup, environment variables, and root comman
 - The root `vercel.json` defines one project with `web` (Next.js) and `api` (NestJS) services. Only `web` has a public rewrite; `api` stays internal. The web proxy still exposes every backend route publicly, so the API authenticates requests itself.
 - The API validates the Better Auth session cookie that the web app issues. The browser's `Cookie` header travels through the proxy, and the API's `AuthGuard` looks the session up in the same Neon database. The API's Better Auth instance only reads sessions: its secret, base URL and any cookie options must match `apps/web/src/lib/auth.ts`, and changing those settings in one app means changing them in the other.
 - `web` declares a service binding to `api`, which injects server-only `API_URL` at function runtime. Never configure that variable manually on Vercel or read it at build time or in middleware. A missing binding on Vercel is an explicit error; ordinary local development defaults to `http://localhost:3001`.
+- Local environment variables come from one root `.env.local` (template: `.env.example`), read by `next.config.ts` as a fallback after `apps/web/.env.local`, by the `db:*` scripts, and by the API's `start:dev`. On Vercel the variables come from the project settings instead.
 
 ## Code Ownership
 

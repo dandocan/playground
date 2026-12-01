@@ -68,11 +68,25 @@ Next.js uses `PORT` (default 3000); NestJS uses `PORT`, then `API_PORT`, then
 3001. For ordinary workspace development, leave `PORT` unset so the two apps
 use different defaults.
 
-NestJS does not read env files on its own. `pnpm --filter api start:dev` passes
-the root `.env.local` (the file `pnpm env:sync` writes) to Node, and skips it
-with a notice when it does not exist. The API only needs `DATABASE_URL`,
-`BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` for routes that require a session,
-and they must match the values the web app uses.
+### Local environment variables
+
+Pages and routes that need no sign-in work without any environment file. Sign-in,
+the database scripts and the protected API routes need the variables listed in
+[`.env.example`](.env.example). Copy it to `.env.local` in the repository root
+(or run `pnpm env:sync`) and fill it in. That one file is shared:
+
+| Reader | How it loads the root `.env.local` |
+| --- | --- |
+| Web app (Next.js) | `next.config.ts` loads it as a fallback after `apps/web/.env.local` |
+| `pnpm db:migrate` and `pnpm db:reset` | Node `--env-file`, root file first and `apps/web/.env.local` second |
+| API (`pnpm --filter api start:dev`) | Nest's `--env-file`; skipped with a notice when the file does not exist |
+
+Precedence, highest first: variables already set in the environment (shell, CI),
+then `apps/web/.env.local` for the web app, then the root `.env.local`. The
+`apps/web/.env.local` file is optional and only needed to override a value for
+the web app. Restart the dev servers after editing either file. The API needs
+`DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` for routes that
+require a session, and they must match the values the web app uses.
 
 ### Syncing variables from Vercel
 
@@ -114,7 +128,8 @@ deployed site, and the `dev` branch for local development and Preview.
 | DB: reset dev schema | `pnpm db:reset --drop` | Drops every `public` table, then re-runs `pnpm db:migrate` |
 
 Both resets show the target and row counts, then ask you to type the branch name.
-They read `DATABASE_URL_UNPOOLED` and `NEON_BRANCH` from `apps/web/.env.local`, and
+They read `DATABASE_URL_UNPOOLED` and `NEON_BRANCH` from the local env files (see
+"Local environment variables"), and
 refuse to run if `NEON_BRANCH` is missing or names `production`, `prod` or `main`,
 so a local machine cannot reset production.
 
