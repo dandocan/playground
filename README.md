@@ -173,7 +173,7 @@ One-time setup for this flow:
 
 - Create the `production` branch at the commit that is live now (`git push origin <sha>:refs/heads/production`) and set it as **Production Branch** in Vercel under Settings, Git.
 - GitHub environments: `production` (reviewer, `DATABASE_URL_UNPOOLED` for the Neon `production` branch) and `staging` (`DATABASE_URL_UNPOOLED` for the Neon `dev` branch, no reviewer).
-- The staging domain: `www.dandoescode.online` is assigned to the Preview environment on branch `main`, and `dandoescode.online` redirects to it. At the DNS host, `www` is a CNAME and the apex an A record, both to the values shown under Settings, Domains in Vercel. Custom domains are not covered by Vercel Deployment Protection in this project, so staging is public and uses the `dev` database.
+- The staging domain: `www.dandoescode.online` is assigned to the Preview environment on branch `main`, and `dandoescode.online` redirects to it. At the DNS host, `www` is a CNAME and the apex an A record, both to the values shown under Settings, Domains in Vercel. The project's protection setting only exempts production custom domains, so staging redirects to the Vercel login (checked: it answers `302` to `vercel.com/sso-api`) and only Vercel team members can open it. Scripts need a protection bypass to call it.
 
 ## Vercel deployment
 
