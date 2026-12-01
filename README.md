@@ -44,6 +44,8 @@ Run these from the repository root:
 | `pnpm test` | Run backend unit tests and frontend proxy and deployment configuration tests |
 | `pnpm test:e2e` | Run backend HTTP integration tests |
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
+| `pnpm db:migrate` | Apply the Better Auth schema to the database in `DATABASE_URL_UNPOOLED` |
+| `pnpm db:reset` | Delete all rows in the dev database (`--drop` also drops the tables and re-runs the migration, `--dry-run` only shows the target) |
 
 To target one workspace, use commands such as `pnpm --filter web dev`
 or `pnpm --filter api start:dev`. Install dependencies from the root;
@@ -89,6 +91,34 @@ Development environments and writes them to the root `.env.local`:
 
 `.env*` files are gitignored, so the synced file stays local. Keys removed from
 Vercel are not removed from `.env.local`; delete them by hand.
+
+### Resetting the database
+
+Authentication data lives in Neon Postgres: the `production` branch for the
+deployed site, and the `dev` branch for local development and Preview.
+
+**Dev and Preview (from VS Code).** Run **Tasks: Run Task** and pick one of the
+`DB:` tasks, or run the same commands in a terminal:
+
+| Task | Command | Effect |
+| --- | --- | --- |
+| DB: show reset target (dry run) | `pnpm db:reset --dry-run` | Shows the database and row counts, changes nothing |
+| DB: reset dev data | `pnpm db:reset` | Deletes all rows in every `public` table and keeps the schema |
+| DB: reset dev schema | `pnpm db:reset --drop` | Drops every `public` table, then re-runs `pnpm db:migrate` |
+
+Both resets show the target and row counts, then ask you to type the branch name.
+They read `DATABASE_URL_UNPOOLED` and `NEON_BRANCH` from `apps/web/.env.local`, and
+refuse to run if `NEON_BRANCH` is missing or names `production`, `prod` or `main`,
+so a local machine cannot reset production.
+
+**Production (from GitHub).** Run the **Database reset (production)** workflow from
+the Actions tab on `main`. Choose `data` (delete all rows) or `schema` (drop all
+tables and re-run the migration) and type `reset production` to confirm. The job
+runs in the `production` GitHub environment, which must hold the
+`DATABASE_URL_UNPOOLED` secret (the Neon `production` branch's non-pooled
+connection string). Add required reviewers to that environment if you want an
+approval step. Resets are destructive and cannot be undone, so Neon's
+point-in-time restore is the only way back.
 
 ## Vercel deployment
 

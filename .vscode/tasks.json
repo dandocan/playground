@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "DB: show reset target (dry run)",
+      "detail": "Show which database a reset would hit, with row counts. Changes nothing.",
+      "type": "shell",
+      "command": "pnpm db:reset --dry-run",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "clear": true }
+    },
+    {
+      "label": "DB: reset dev data",
+      "detail": "Delete all rows in the dev database (asks you to type the branch name).",
+      "type": "shell",
+      "command": "pnpm db:reset",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "clear": true }
+    },
+    {
+      "label": "DB: reset dev schema",
+      "detail": "Drop all tables in the dev database and re-run the migration (asks you to type the branch name).",
+      "type": "shell",
+      "command": "pnpm db:reset --drop",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "clear": true }
+    }
+  ]
+}
