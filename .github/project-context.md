@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres, and the API exposes a basic greeting endpoint. The API does not validate sessions yet, so its endpoints are public. Do not assume a domain model beyond users and sessions exists.
+This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint and a protected `GET /me`; a global guard requires a valid Better Auth session on every route not marked `@Public()`. Do not assume a domain model beyond users and sessions exists.
 
 See the [README](../README.md) for setup, environment variables, and root commands.
 
@@ -12,7 +12,8 @@ See the [README](../README.md) for setup, environment variables, and root comman
 - The API is a NestJS application in `apps/api`; its entry point listens on `PORT`, then `API_PORT`, defaulting to `3001`.
 - The Next.js Node.js route handler at `apps/web/src/app/api/[[...path]]/route.ts` proxies `/api` and `/api/*` to `API_URL` at request time. It removes the `/api` prefix, so a browser request to `/api/users` reaches NestJS as `/users`.
 - Frontend code should use same-origin paths such as `/api/users`. Treat `/api` as reserved for the backend proxy. The one exception is `apps/web/src/app/api/auth/[...all]/route.ts`, which serves Better Auth at `/api/auth/*` and takes precedence over the proxy, so NestJS cannot serve a `/auth/*` path.
-- The root `vercel.json` defines one project with `web` (Next.js) and `api` (NestJS) services. Only `web` has a public rewrite; `api` stays internal. The web proxy still exposes backend endpoints publicly.
+- The root `vercel.json` defines one project with `web` (Next.js) and `api` (NestJS) services. Only `web` has a public rewrite; `api` stays internal. The web proxy still exposes every backend route publicly, so the API authenticates requests itself.
+- The API validates the Better Auth session cookie that the web app issues. The browser's `Cookie` header travels through the proxy, and the API's `AuthGuard` looks the session up in the same Neon database. The API's Better Auth instance only reads sessions: its secret, base URL and any cookie options must match `apps/web/src/lib/auth.ts`, and changing those settings in one app means changing them in the other.
 - `web` declares a service binding to `api`, which injects server-only `API_URL` at function runtime. Never configure that variable manually on Vercel or read it at build time or in middleware. A missing binding on Vercel is an explicit error; ordinary local development defaults to `http://localhost:3001`.
 
 ## Code Ownership
@@ -29,6 +30,7 @@ See the [README](../README.md) for setup, environment variables, and root comman
 | Web app development notes | [`apps/web/docs/README.md`](../apps/web/docs/README.md)       | UI structure, backend requests, and validation |
 | API bootstrap and port    | [`apps/api/src/main.ts`](../apps/api/src/main.ts)             | Creates and starts the Nest application        |
 | API module composition    | [`apps/api/src/app.module.ts`](../apps/api/src/app.module.ts) | Registers controllers and providers            |
+| API session guard         | [`apps/api/src/auth`](../apps/api/src/auth)                   | Global `AuthGuard`, `@Public()`, `@CurrentUser()` and the session lookup |
 | API HTTP endpoints        | `apps/api/src/*controller.ts`                                 | Keep transport concerns in controllers         |
 | API behavior              | `apps/api/src/*service.ts`                                    | Put reusable application logic in services     |
 | API development notes     | [`apps/api/docs/README.md`](../apps/api/docs/README.md)       | Endpoint structure, tests, and validation      |

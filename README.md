@@ -68,6 +68,12 @@ Next.js uses `PORT` (default 3000); NestJS uses `PORT`, then `API_PORT`, then
 3001. For ordinary workspace development, leave `PORT` unset so the two apps
 use different defaults.
 
+NestJS does not read env files on its own. `pnpm --filter api start:dev` passes
+the root `.env.local` (the file `pnpm env:sync` writes) to Node, and skips it
+with a notice when it does not exist. The API only needs `DATABASE_URL`,
+`BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` for routes that require a session,
+and they must match the values the web app uses.
+
 ### Syncing variables from Vercel
 
 To develop against the Vercel project's variables, run from the repository root:
@@ -141,8 +147,11 @@ The `web` service declares a binding to `api`. Vercel injects `API_URL` at
 function runtime: **do not set it manually in Vercel**. The web app's Node.js
 route handler forwards `/api` and `/api/*` over this binding, preserving the
 existing public API URLs while stripping `/api` before NestJS receives them.
-These API endpoints remain publicly accessible through the web proxy; an
-internal service binding is not application-level authentication.
+The web proxy exposes every API route publicly, so the API protects itself: a
+global guard requires a valid Better Auth session cookie on every route that is
+not marked `@Public()` (see the [API guide](apps/api/docs/README.md)). The API
+reads the same `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` as
+`web`, which Vercel shares because both services are in one project.
 
 No binding is read during builds or from middleware. NestJS honors the `PORT`
 provided by Vercel. No separate API project, public backend URL, or CORS setup
