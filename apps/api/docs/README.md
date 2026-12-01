@@ -6,17 +6,32 @@ The API is a NestJS HTTP service. Root setup and workspace commands are document
 
 - [`src/main.ts`](../src/main.ts) creates the Nest application and listens on `PORT`, then `API_PORT` (default `3001`). Vercel supplies `PORT`.
 - [`src/app.module.ts`](../src/app.module.ts) is the root module and composes controllers and providers.
+- [`src/auth/`](../src/auth) holds the session check: `AuthModule` registers a global `AuthGuard`, `AuthService` validates the session, and `@Public()` and `@CurrentUser()` are the decorators routes use.
 - Controllers define HTTP routes and delegate application behavior to providers or services.
 - Services hold application behavior that should not be coupled to HTTP transport.
 - `src/**/*.spec.ts` contains unit tests; `test/` contains HTTP integration tests.
 
-The current baseline exposes `GET /`, which returns `Hello World!`. The web app exposes this backend through its runtime `/api` proxy, but Nest receives the path without that prefix. On Vercel, `api` is an internal NestJS service with no public rewrite; `web` calls it using its `API_URL` binding. The proxy makes these endpoints public, so internal service routing does not replace endpoint authentication.
+The current baseline exposes a public `GET /`, which returns `Hello World!`, and a protected `GET /me`, which returns the signed-in user. The web app exposes this backend through its runtime `/api` proxy, but Nest receives the path without that prefix. On Vercel, `api` is an internal NestJS service with no public rewrite; `web` calls it using its `API_URL` binding. The proxy makes every route reachable from the internet, so the API authenticates requests itself.
+
+## Authentication
+
+Every route requires a signed-in user unless it is marked `@Public()`. The web app owns sign-in, sign-up and the `/api/auth/*` routes. The API only validates the session cookie it receives:
+
+- `AuthGuard` (global, via `APP_GUARD`) reads the `Cookie` header forwarded by the web proxy and asks `AuthService` for the user. A missing or invalid session returns `401`.
+- Requests without a session cookie return `401` without touching the database. Other failures, such as an unreachable database, are not turned into `401` and surface as `500`.
+- `@Public()` on a method or a controller opts it out. Use it only for routes that are meant to be open to anyone.
+- `@CurrentUser()` injects the signed-in user (`id`, `name`, `email`, `image`, `emailVerified`) into a handler. The session token is never exposed to handlers.
+- `AuthService` creates its Better Auth instance on first use, so public routes still work when auth is not configured.
+
+The API needs `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` with the same values as the web app. Any other option that changes how the session cookie is read (cookie names, prefix, secret) must match [`apps/web/src/lib/auth.ts`](../../web/src/lib/auth.ts), or sessions will stop validating. `pnpm --filter api start:dev` loads the root `.env.local` when it exists. In production, a missing `BETTER_AUTH_URL` makes protected routes fail instead of guessing the host.
+
+In tests, override `AuthService` with a fake that returns a user for a known cookie, as `test/app.e2e-spec.ts` does, so no database is needed.
 
 ## Adding an Endpoint
 
-1. Define the HTTP route in an appropriate controller and delegate non-trivial behavior to a service.
+1. Define the HTTP route in an appropriate controller and delegate non-trivial behavior to a service. It is protected by default; add `@Public()` only if it must be open.
 2. Register new controllers or providers with the owning Nest module.
-3. Add a focused unit test for behavior and an e2e test when the HTTP contract or module wiring needs coverage.
+3. Add a focused unit test for behavior and an e2e test when the HTTP contract or module wiring needs coverage. Cover the `401` case for protected routes.
 4. If the web app consumes the endpoint, use its same-origin `/api/...` path and update any relevant web tests or docs.
 
 Keep the current structure lightweight. Introduce feature modules or additional layers when the application has enough related behavior to justify them, rather than pre-building unused architecture.

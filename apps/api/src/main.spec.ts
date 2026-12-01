@@ -2,7 +2,8 @@ import { vi } from 'vitest';
 
 const { listen } = vi.hoisted(() => ({ listen: vi.fn() }));
 
-vi.mock('@nestjs/core', () => ({
+vi.mock('@nestjs/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nestjs/core')>()),
   NestFactory: { create: vi.fn(async () => ({ listen })) },
 }));
 
