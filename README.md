@@ -153,7 +153,7 @@ require a reviewer's approval.
 
 | Environment | Deployed by | Database |
 | --- | --- | --- |
-| Staging (`main`) | Vercel, on every push to `main`, as a Preview deployment at the stable branch URL (`playground-git-main-<team>.vercel.app`) | Neon `dev`, migrated automatically by the **Staging migrate (main)** workflow |
+| Staging (`main`) | Vercel, on every push to `main`, as a Preview deployment served at `https://www.dandoescode.online` (also at the stable branch URL `playground-git-main-<team>.vercel.app`) | Neon `dev`, migrated automatically by the **Staging migrate (main)** workflow |
 | Production (`www.dandoescode.dk`) | Only the **Release (production)** workflow, through the `production` branch | Neon `production`, migrated by the release |
 
 Vercel's Production Branch is `production`, so merging to `main` never changes the live site.
@@ -167,12 +167,13 @@ To release, run **Release (production)** from the Actions tab on `main`:
 
 If the smoke test fails, use **Instant Rollback** on the previous deployment in the Vercel dashboard, then fix forward on `main`. Do not push to `production` by hand.
 Keep schema changes additive across a release (add first, remove in a later release), because the old code runs briefly against the new schema.
-Staging has the same limits as other previews: social sign-in does not work there, because the OAuth apps only accept registered callback URLs.
+Staging is a Preview deployment, so it shares the preview limits below. Social sign-in does not work there until the OAuth apps accept its callback URL: add `https://www.dandoescode.online/api/auth/callback/google` to the Google client and register a GitHub OAuth app for it, with `main`-scoped Preview variables for its credentials.
 
 One-time setup for this flow:
 
 - Create the `production` branch at the commit that is live now (`git push origin <sha>:refs/heads/production`) and set it as **Production Branch** in Vercel under Settings, Git.
 - GitHub environments: `production` (reviewer, `DATABASE_URL_UNPOOLED` for the Neon `production` branch) and `staging` (`DATABASE_URL_UNPOOLED` for the Neon `dev` branch, no reviewer).
+- The staging domain: `www.dandoescode.online` is assigned to the Preview environment on branch `main`, and `dandoescode.online` redirects to it. At the DNS host, `www` is a CNAME and the apex an A record, both to the values shown under Settings, Domains in Vercel. Custom domains are not covered by Vercel Deployment Protection in this project, so staging is public and uses the `dev` database.
 
 ## Vercel deployment
 
@@ -215,13 +216,15 @@ Use `vercel deploy` or the connected Git integration to deploy the same project.
 | --- | --- | --- |
 | Production (`www.dandoescode.dk`) | `production` | `https://www.dandoescode.dk` |
 | Preview (every pull request) | `dev` | **Must not be set**; each deployment's own `https://$VERCEL_URL` is used |
+| Preview, branch `main` only (staging) | `dev` | `https://www.dandoescode.online`, a branch-scoped variable that overrides the rule above for `main` |
 | Development (`vercel dev`, `pnpm env:sync`) | `dev` | `http://localhost:3000` |
 
 Previews share the `dev` database with local development. Never set
-`BETTER_AUTH_URL` for the Preview environment: with it set to `localhost`, a preview
+`BETTER_AUTH_URL` for the Preview environment as a whole: with it set to `localhost`, a preview
 builds sign-in links, password-reset links and OAuth redirects that point at
-localhost, and issues a cookie without the `Secure` flag. Production deploys fail
-without it, by design, but previews fall back to the deployment URL.
+localhost, and issues a cookie without the `Secure` flag. The only exception is the
+variable scoped to the `main` branch, which gives staging its own stable address.
+Production deploys fail without it, by design, but previews fall back to the deployment URL.
 
 On a preview, email and password sign-up, sign-in, password reset and the protected
 API routes work. **Social sign-in does not**: Google and GitHub only accept the
