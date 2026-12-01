@@ -12,7 +12,7 @@
     "build": "pnpm -r run build",
     "start": "concurrently --kill-others --names web,api \"pnpm --filter web run start\" \"pnpm --filter api run start:prod\"",
     "lint": "pnpm -r run lint",
-    "test": "pnpm -r run test",
+    "test": "pnpm -r run test && node --test \"scripts/*.test.mjs\"",
     "test:e2e": "pnpm --filter api run test:e2e",
     "db:migrate": "pnpm --filter web run db:migrate",
     "db:reset": "pnpm --filter web run db:reset",
