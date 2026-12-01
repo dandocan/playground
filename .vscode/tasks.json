@@ -2,6 +2,14 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "DB: migrate dev",
+      "detail": "Apply the Better Auth schema to the dev database. Safe to repeat: it only adds what is missing.",
+      "type": "shell",
+      "command": "pnpm db:migrate",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "clear": true }
+    },
+    {
       "label": "DB: show reset target (dry run)",
       "detail": "Show which database a reset would hit, with row counts. Changes nothing.",
       "type": "shell",

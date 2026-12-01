@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: db-reset-production
+  group: db-production
   cancel-in-progress: false
 
 jobs:
