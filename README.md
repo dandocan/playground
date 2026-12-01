@@ -147,6 +147,33 @@ require a reviewer's approval.
   Resets are destructive and cannot be undone, so Neon's point-in-time restore is
   the only way back.
 
+### Releasing to production
+
+`main` and production are separate deployments:
+
+| Environment | Deployed by | Database |
+| --- | --- | --- |
+| Staging (`main`) | Vercel, on every push to `main`, as a Preview deployment at the stable branch URL (`playground-git-main-<team>.vercel.app`) | Neon `dev`, migrated automatically by the **Staging migrate (main)** workflow |
+| Production (`www.dandoescode.dk`) | Only the **Release (production)** workflow, through the `production` branch | Neon `production`, migrated by the release |
+
+Vercel's Production Branch is `production`, so merging to `main` never changes the live site.
+To release, run **Release (production)** from the Actions tab on `main`:
+
+1. **Verify:** lists the commits that would ship, then runs lint, unit tests, e2e tests and the build on the exact commit. It stops if `production` has commits that are not on `main`.
+2. **Approval:** the `production` GitHub environment asks for a reviewer, after verification so you approve a known-good commit.
+3. **Migrate:** applies the database migration to production first. It only adds what is missing, so the code that is live keeps working until the deploy.
+4. **Deploy:** fast-forwards `production` to the commit, which makes Vercel build it with the Production variables, and waits for that deployment to succeed.
+5. **Smoke test:** checks `/api`, `/api/auth/ok`, `/api/me` (401), `/sign-in` and `/account` on the live domain.
+
+If the smoke test fails, use **Instant Rollback** on the previous deployment in the Vercel dashboard, then fix forward on `main`. Do not push to `production` by hand.
+Keep schema changes additive across a release (add first, remove in a later release), because the old code runs briefly against the new schema.
+Staging has the same limits as other previews: social sign-in does not work there, because the OAuth apps only accept registered callback URLs.
+
+One-time setup for this flow:
+
+- Create the `production` branch at the commit that is live now (`git push origin <sha>:refs/heads/production`) and set it as **Production Branch** in Vercel under Settings, Git.
+- GitHub environments: `production` (reviewer, `DATABASE_URL_UNPOOLED` for the Neon `production` branch) and `staging` (`DATABASE_URL_UNPOOLED` for the Neon `dev` branch, no reviewer).
+
 ## Vercel deployment
 
 Import the repository as **one Vercel project**, with its Root Directory set

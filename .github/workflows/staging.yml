@@ -1,0 +1,36 @@
+name: Staging migrate (main)
+
+# Every push to main is deployed by Vercel as a Preview deployment that uses the Neon `dev`
+# database. This keeps that database's schema in step with main. The migration only adds what
+# is missing, so it is safe to run on every push.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-staging
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate the dev database
+    runs-on: ubuntu-latest
+    # Holds the DATABASE_URL_UNPOOLED secret for the Neon `dev` branch.
+    environment: staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Apply database migrations
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: pnpm --filter web run db:migrate
