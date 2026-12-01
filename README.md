@@ -208,3 +208,26 @@ vercel dev
 This runs both services together and injects the binding. Check `/` for the
 frontend and `/api` for `Hello World!` on the local URL printed by the CLI.
 Use `vercel deploy` or the connected Git integration to deploy the same project.
+
+### Environments and previews
+
+| Vercel environment | Database (Neon branch) | `BETTER_AUTH_URL` |
+| --- | --- | --- |
+| Production (`www.dandoescode.dk`) | `production` | `https://www.dandoescode.dk` |
+| Preview (every pull request) | `dev` | **Must not be set**; each deployment's own `https://$VERCEL_URL` is used |
+| Development (`vercel dev`, `pnpm env:sync`) | `dev` | `http://localhost:3000` |
+
+Previews share the `dev` database with local development. Never set
+`BETTER_AUTH_URL` for the Preview environment: with it set to `localhost`, a preview
+builds sign-in links, password-reset links and OAuth redirects that point at
+localhost, and issues a cookie without the `Secure` flag. Production deploys fail
+without it, by design, but previews fall back to the deployment URL.
+
+On a preview, email and password sign-up, sign-in, password reset and the protected
+API routes work. **Social sign-in does not**: Google and GitHub only accept the
+callback URLs registered for the OAuth app, and every preview has a different
+hostname. Test social sign-in locally or on production. Previews sit behind Vercel
+Deployment Protection, so open them while signed in to Vercel. To call one from a
+script, use `vercel curl <path> --deployment <url>`, but note that it creates a
+persistent Deployment Protection bypass secret on the project; revoke it under
+Settings, Deployment Protection, Protection Bypass for Automation when you are done.
