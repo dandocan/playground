@@ -11,6 +11,7 @@
   "reviewers": ["@dandocan"],
   "postUpdateOptions": ["pnpmDedupe"],
   "rangeStrategy": "auto",
+  "automerge": false,
   "semanticCommits": "enabled",
   "commitMessagePrefix": "chore(deps): ",
   "prBodyColumns": ["Package", "Type", "Update", "Change"],
@@ -25,14 +26,6 @@
     "labels": ["security"]
   },
   "packageRules": [
-    {
-      "description": "Automatically merge minor and patch updates for dev dependencies",
-      "matchDepTypes": ["devDependencies"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeStrategy": "squash"
-    },
     {
       "description": "Group Node.js updates",
       "matchDatasources": ["node-version"],
@@ -59,11 +52,6 @@
         "/^(vitest|@vitest)/",
         "/^jest/"
       ]
-    },
-    {
-      "description": "Disable automerge for major updates",
-      "matchUpdateTypes": ["major"],
-      "automerge": false
     },
     {
       "description": "Require manual approval for production dependencies",
