@@ -5,7 +5,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
-export function SignOutButton() {
+// Signs out, then sends the user to /sign-in and refreshes the server-rendered session.
+export function useSignOut() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -16,6 +17,11 @@ export function SignOutButton() {
     router.refresh();
   }
 
+  return { signOut, pending };
+}
+
+export function SignOutButton() {
+  const { signOut, pending } = useSignOut();
   return (
     <Button variant="outline" disabled={pending} onClick={signOut}>
       {pending ? "Signing out…" : "Sign out"}
