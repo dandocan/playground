@@ -169,7 +169,7 @@ To release, run **Release (production)** from the Actions tab on `main`:
 
 If the smoke test fails, use **Instant Rollback** on the previous deployment in the Vercel dashboard, then fix forward on `main`. Do not push to `production` by hand.
 Keep schema changes additive across a release (add first, remove in a later release), because the old code runs briefly against the new schema.
-Staging is a Preview deployment, so it shares the preview limits below. Social sign-in does not work there until the OAuth apps accept its callback URL: add `https://www.dandoescode.online/api/auth/callback/google` to the Google client and register a GitHub OAuth app for it, with `main`-scoped Preview variables for its credentials.
+Staging is a Preview deployment, so it shares the preview limits below. Social sign-in works there because the Google client lists `https://www.dandoescode.online/api/auth/callback/google`, and a separate GitHub OAuth app (callback `https://www.dandoescode.online/api/auth/callback/github`) supplies `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` through Preview variables scoped to the `main` branch, which override the all-Preview values. Rotate those two in Vercel (Preview, branch `main`) and redeploy staging.
 
 One-time setup for this flow:
 
