@@ -6,7 +6,7 @@ The web app is a Next.js App Router frontend. Root setup and workspace commands 
 
 - [`src/app/page.tsx`](../src/app/page.tsx) implements the home route.
 - [`src/app/layout.tsx`](../src/app/layout.tsx) defines the shared root layout and document metadata.
-- [`src/app/(auth)/`](../src/app/(auth)) holds the public auth pages (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`) in a route group that centers each form. [`src/app/account/page.tsx`](../src/app/account/page.tsx) is the protected example page.
+- [`src/app/(auth)/`](<../src/app/(auth)>) holds the public auth pages (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`) in a route group that centers each form. [`src/app/account/page.tsx`](../src/app/account/page.tsx) is the protected example page.
 - [`src/components/auth/`](../src/components/auth) holds the client-side auth forms built on `authClient`, with co-located stories under `Auth/<Name>`.
 - [`src/lib/auth.ts`](../src/lib/auth.ts) is the server-side Better Auth instance, [`src/lib/auth-client.ts`](../src/lib/auth-client.ts) the browser client, and [`src/proxy.ts`](../src/proxy.ts) the optimistic redirect for protected routes.
 - `src/app/*.module.css` contains page-scoped styles; `src/app/globals.css` contains global styles and the shadcn theme tokens.
@@ -42,7 +42,7 @@ Better Auth runs inside the web app and stores users and sessions in Neon Postgr
 - Read the signed-in user in client components with `useSession()` from `src/components/auth/session-provider.tsx` (it only works under `ProtectedPage`). Server components call `getSession()` or `requireSession()` from `src/lib/session.ts`, which are cached per request. The context carries only safe user fields, never the session token. After a client-side change (such as a profile update), call `router.refresh()` to re-read it.
 - Sign-in and sign-up pages wrap their form in `<GuestPage>` (`src/components/auth/guest-page.tsx`), which sends users with a valid session to `/account`. It validates the session instead of checking the cookie, so a stale cookie still shows the form; a proxy cookie check there would redirect-loop with `/account`. Forgot and reset password stay reachable while signed in.
 - The site header (`src/components/site-header.tsx`, rendered in the root layout) reads the session inside its own `<Suspense>` and shows either sign-in links or the user menu.
-- Auth forms are client components that call `authClient`. Show errors with `AuthMessage` and build fields with `AuthField` from `src/components/auth/auth-card.tsx`.
+- Auth forms are client components that call `authClient`. Show errors with `AuthMessage` and build fields with `AuthField` from `src/components/auth/auth-card.tsx`; a `type="password"` field automatically gets the show/hide toggle from `src/components/auth/password-input.tsx`.
 - Apply schema changes with `pnpm db:migrate`; it runs against `DATABASE_URL_UNPOOLED`. The runtime uses the pooled `DATABASE_URL`. To wipe a development database, use `pnpm db:reset`; see "Migrating and resetting the database" in the [repository README](../../../README.md).
 - Email (verification and password reset) goes through Resend. Without `RESEND_API_KEY` in development, the email and its link are logged by the dev server instead.
 
