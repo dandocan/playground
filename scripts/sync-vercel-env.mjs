@@ -15,6 +15,11 @@ const KEY_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 // Vercel writes "[SENSITIVE]" for secrets it will not export (e.g. Preview secrets).
 const UNEXPORTABLE = '[SENSITIVE]';
 
+// `vercel env pull` also writes Vercel system and build variables (VERCEL=1, VERCEL_ENV,
+// VERCEL_OIDC_TOKEN, TURBO_*, NX_*). They describe a Vercel build, not a local machine, and
+// VERCEL=1 breaks the local /api proxy, so they are never synced.
+const SYSTEM_KEY = /^(?:VERCEL(?:_.*)?|TURBO_.*|NX_.*)$/;
+
 function pullEnvironment(environment, file) {
   const result = spawnSync(
     `vercel env pull "${file}" --environment ${environment} --yes`,
@@ -28,13 +33,18 @@ function pullEnvironment(environment, file) {
   if (skipped.length) {
     console.warn(`Skipped ${skipped.length} secret(s) not exportable from "${environment}": ${skipped.join(', ')}`);
   }
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== UNEXPORTABLE));
+  return Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => value !== UNEXPORTABLE && !SYSTEM_KEY.test(key)),
+  );
 }
 
 function mergeIntoOutput(values) {
   const existing = existsSync(OUTPUT) ? readFileSync(OUTPUT, 'utf8') : '';
   const written = new Set();
-  const lines = existing.split(/\r?\n/).map((line) => {
+  const lines = existing.split(/\r?\n/).filter((line) => {
+    const key = line.match(KEY_LINE)?.[1];
+    return !(key && SYSTEM_KEY.test(key));
+  }).map((line) => {
     const key = line.match(KEY_LINE)?.[1];
     if (key && key in values) {
       written.add(key);

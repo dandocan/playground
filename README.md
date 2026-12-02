@@ -106,8 +106,10 @@ Development environments and writes them to the root `.env.local`:
 - Production is never pulled.
 - Vercel does not export Preview secrets. They are skipped with a warning, so
   set those locally if needed.
-- Vercel system variables (`VERCEL_*`, including the rotating
-  `VERCEL_OIDC_TOKEN`) are included in the output.
+- Vercel system and build variables (`VERCEL`, `VERCEL_*` including the rotating
+  `VERCEL_OIDC_TOKEN`, `TURBO_*`, `NX_*`) are never written, and any already in
+  `.env.local` are removed. They describe a Vercel build, and `VERCEL=1` makes the
+  local `/api` proxy fail with "API service is not configured".
 
 `.env*` files are gitignored, so the synced file stays local. Keys removed from
 Vercel are not removed from `.env.local`; delete them by hand.
