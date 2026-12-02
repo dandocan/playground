@@ -43,6 +43,7 @@ Run these from the repository root:
 | `pnpm lint` | Lint both apps |
 | `pnpm test` | Run backend unit tests and frontend proxy and deployment configuration tests |
 | `pnpm test:e2e` | Run backend HTTP integration tests |
+| `pnpm test:integration` | Run the web/API session test; needs `TEST_DATABASE_URL` (see the API docs), skipped otherwise |
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
 | `pnpm db:migrate` | Apply the Better Auth schema to the database in `DATABASE_URL_UNPOOLED` |
 | `pnpm db:reset` | Delete all rows in the dev database (`--drop` also drops the tables and re-runs the migration, `--dry-run` only shows the target) |
@@ -161,7 +162,7 @@ require a reviewer's approval.
 Vercel's Production Branch is `production`, so merging to `main` never changes the live site.
 To release, run **Release (production)** from the Actions tab on `main`:
 
-1. **Verify:** lists the commits that would ship, then runs lint, unit tests, e2e tests and the build on the exact commit. It stops if `production` has commits that are not on `main`.
+1. **Verify:** lists the commits that would ship, then runs lint, unit tests, e2e tests, the auth integration test and the build on the exact commit. It stops if `production` has commits that are not on `main`.
 2. **Approval:** the `production` GitHub environment asks for a reviewer, after verification so you approve a known-good commit.
 3. **Migrate:** applies the database migration to production first. It only adds what is missing, so the code that is live keeps working until the deploy.
 4. **Deploy:** fast-forwards `production` to the commit, which makes Vercel build it with the Production variables, and waits for that deployment to succeed.
