@@ -40,10 +40,10 @@ Keep frontend presentation and routing in the web app, and backend endpoints and
 
 ## Tests
 
-- API unit tests use Vitest and live alongside source as `*.spec.ts`; HTTP integration tests live in `apps/api/test` and use the e2e Vitest config.
+- API unit tests use Vitest and live alongside source as `*.spec.ts`; HTTP integration tests live in `apps/api/test` and use the e2e Vitest config. `apps/api/test/auth-session.integration-spec.ts` is the one cross-app test: it imports `apps/web/src/lib/auth.ts`, signs a user in against Postgres and checks the API's `AuthService` accepts that session cookie. It runs only when `TEST_DATABASE_URL` is set (`pnpm test:integration`), which CI provides through a Postgres service container.
 - Web tests use Node's built-in test runner and live in `apps/web/test`. Component stories live next to their components and are built by `build-storybook`.
 - Prefer the owning app's test command while iterating, then use the root commands from the README when a change spans apps.
-- Pull requests run [`pull-request.yml`](workflows/pull-request.yml): `pnpm lint`, `pnpm test`, and `pnpm test:e2e` in one job, and `pnpm build` plus the web Storybook build in another. [`db-migrate.yml`](workflows/db-migrate.yml) and [`db-reset.yml`](workflows/db-reset.yml) are manual workflows that migrate and reset the production database. [`staging.yml`](workflows/staging.yml) migrates the `dev` database on every push to `main`, and [`release.yml`](workflows/release.yml) is the only way production is deployed: it verifies `main`, migrates the production database, advances the `production` branch (Vercel's Production Branch) and smoke-tests the live site.
+- Pull requests run [`pull-request.yml`](workflows/pull-request.yml): `pnpm lint`, `pnpm test`, and `pnpm test:e2e` in one job, `pnpm test:integration` against a Postgres service container in another, and `pnpm build` plus the web Storybook build in a third. [`db-migrate.yml`](workflows/db-migrate.yml) and [`db-reset.yml`](workflows/db-reset.yml) are manual workflows that migrate and reset the production database. [`staging.yml`](workflows/staging.yml) migrates the `dev` database on every push to `main`, and [`release.yml`](workflows/release.yml) is the only way production is deployed: it verifies `main`, migrates the production database, advances the `production` branch (Vercel's Production Branch) and smoke-tests the live site.
 
 ## Keeping This Guide Useful
 

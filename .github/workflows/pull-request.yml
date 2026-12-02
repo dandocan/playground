@@ -26,6 +26,38 @@ jobs:
       - run: pnpm test
       - run: pnpm test:e2e
 
+  integration:
+    name: Auth integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: auth_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL_UNPOOLED: postgres://postgres:postgres@localhost:5432/auth_test
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/auth_test
+      BETTER_AUTH_SECRET: integration-test-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Apply the auth schema
+        run: pnpm db:migrate
+      - run: pnpm test:integration
+
   build:
     name: Build
     runs-on: ubuntu-latest
