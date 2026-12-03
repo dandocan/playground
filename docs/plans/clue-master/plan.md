@@ -85,7 +85,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 ### Images
 - State responses include image URLs only for unlocked stages: `/api/games/images/{puzzleId}.{stage}.{hmac}`. The HMAC key is derived from `BETTER_AUTH_SECRET` (no new secret to manage).
 - The endpoint verifies the HMAC, fetches the original from the stored image URL (host allowlist, so it can only reach the configured image CDNs), processes it with `sharp` (cover: downscale to ~24px, upscale and blur, which cannot be deconvolved like a plain gaussian blur; screenshot: seeded crop), and responds with `Cache-Control: public, s-maxage=31536000, immutable`. All players share one processed copy per puzzle and stage.
-- **Risk to check first:** that `sharp` runs in the deployed Nest service on Vercel. Fallback: put the image route in a Next route handler (Next already ships `sharp`).
+- **Risk to check first (done, see "Spike findings"):** `sharp` runs in the deployed Nest service on Vercel, so the image route stays in the API.
 
 ### Stats
 - Personal: played, wins, win %, current and best streak (consecutive puzzle dates with a win), guess distribution, computed on demand.
@@ -173,6 +173,22 @@ Each item is meant to be one PR. "Needs" lists the items that must be merged (or
 | 9 | `docs-rollout`: docs, smoke test and rollout | 3, 4, 7, 8 | README (including the "Data and image sources" section recording licence status), project-context, API and web docs, an attribution component, smoke check; import into `dev`, verify on staging, import into production, release. |
 
 Items 2, 4, 5 and 7 can overlap once their dependencies are merged; 1 should happen first because it can change items 4 and 6.
+
+## Spike findings (work breakdown item 1, done 2026-12-03)
+
+**`sharp` on Vercel.** `sharp` 0.35.5 added as an API dependency installs and runs in the deployed Nest service on a Vercel preview (Linux): it created an image, fetched a cover from `images.igdb.com` (egress works), and pixelated and blurred it. The image endpoint therefore stays in the API, and the Next.js fallback is not needed. The lockfile already holds the `@img/sharp-linux-x64` binary. Pin the version the same way as other dependencies.
+
+**IGDB access.** The Twitch credentials work. The token request returns a token valid for about 61 days, and the API answers with `Client-ID` and `Authorization: Bearer` headers (queries are POST bodies in Apicalypse syntax). Findings that change the importer:
+- **Filter by `game_type`, not `category`.** `game_types` are: 0 Main Game, 1 DLC, 2 Expansion, 3 Bundle, 4 Standalone Expansion, 5 Mod, 6 Episode, 7 Season, 8 Remake, 9 Remaster, 10 Expanded Game, 11 Port, 12 Fork, 13 Pack/Addon, 14 Update. Answers use types 0, 8 and 9, and also require `version_parent = null` (it excludes editions such as "Game of the Year"). Autocomplete should allow the same types plus 10 (add 11 only if ports prove useful).
+- **Popularity is `total_rating_count`** (the Grand Theft Auto V record has about 6,100, The Witcher 3 about 5,600). Pool size with all required fields present (cover, screenshots, release date, summary, companies, genres, platforms) and types 0, 8, 9: ratings >= 200 gives 951 games, >= 100 gives 1,796, >= 50 gives 3,118, >= 20 gives 6,362. So "top ~1,500" is roughly **ratings >= 120**; make the cut-off a constant and rank within the eligible set rather than hard-coding a count.
+- **Companies:** `involved_companies` carries `developer` and `publisher` flags per company, and one game can list many publishers (regional ones). Use all developers, but cap the publisher clue at the first two or three and put the main publisher first. A company can be neither (porting or support studios), so ignore those.
+- **Franchise clue:** both `franchises` and `collections` exist; use `franchises`, fall back to `collections`.
+- **Platforms** can be long (seven for The Witcher 3, including the newest consoles); the clue should show them in a stable order and cap the length.
+- **Summaries** often contain the full title, so redaction must also catch partial titles, subtitles and abbreviations.
+- **Images:** `https://images.igdb.com/igdb/image/upload/t_<size>/<image_id>.jpg`, with `t_cover_big` (264 px wide) for covers and `t_1080p` for screenshots. Store full URLs, as the schema already says. The host allowlist is `images.igdb.com`. Many games have 5 to 18 screenshots; requiring at least 3 is easy to meet.
+- **Rate limit:** 4 requests per second (stay at 3 or fewer). Page through results with `limit` and `offset`; check the docs for the maximum page size when writing the importer.
+
+Credentials: `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` are in the root `.env.local`. They still need adding to the `staging` and `production` GitHub environments in item 4.
 
 ## Risks
 - **Licensing:** IGDB's free tier is non-commercial. Ads or paid features need a different source or agreement, and publishers' cover and screenshot rights need separate thought (see "Going commercial later").
