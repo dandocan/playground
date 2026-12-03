@@ -1,0 +1,181 @@
+# Daily games: "Clue Master" (first mode of GameGuessr)
+
+> **Status:** approved plan, no code written yet. Written on 2026-12-03 and meant to be picked up by a fresh session. Re-check the repo before relying on file names and line numbers below, because they may have moved.
+
+## Starting a new session
+
+- Read `.github/project-context.md` first. It describes the web/API split and the proxy, and it must be updated when this work changes ownership or test conventions.
+- Work on one todo at a time, each as its own branch and PR (see the work breakdown at the end). Do not commit or open PRs unless asked.
+- Repository conventions that apply: PR titles are `type(app): summary` (for example `feat(api): add games schema`); commits end with the `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer; pnpm only; Vitest for the API and Node's test runner for the web app; run the narrowest check first, then `pnpm lint`, `pnpm test`, `pnpm build`.
+- Secrets never go in chat or in output. The user enters the Twitch client secret into `.env.local` (and later the GitHub environments); scripts read it from there.
+- The user's local dev server on port 3000 may be running, so use another port for test servers.
+- Known environment facts: Windows with PowerShell 5.1; use `vercel.cmd`, `neon.cmd`; `vercel env add --force` silently no-ops, so use `vercel api -X PATCH` instead (not needed here, since no Vercel variables are added). Neon project `sweet-frost-78708184` has branches `production` and `dev`; create a temporary branch of `dev` for integration tests and delete it afterwards.
+- Existing DB tooling to extend: `apps/web/scripts/db-migrate.mjs` (Better Auth migration), `db-reset.mjs` and `reset-guard.mjs`, and the workflows `staging.yml`, `release.yml`, `db-migrate.yml`, `db-reset.yml`, `pull-request.yml`.
+
+## Problem and approach
+
+The site should host several daily games. The first is **Clue Master**: one mystery video game per day. You start with a vague clue, and every wrong guess unlocks the next one, ending with a blurred cover, a cropped screenshot and a full screenshot. After you finish you see how everyone else did.
+
+Decisions already made:
+- Anyone can play; progress is tied to an account once signed in.
+- Answers come from well-known games only (top ~1,500 by popularity), but the guess box can autocomplete any game in our database.
+- v1 launches non-commercial on **IGDB**, with an "Game data from IGDB" credit. Because a commercial version is possible later, the data source is **swappable by design** (see "Going commercial later").
+
+Design principles:
+1. **The browser never sees the answer or a locked clue.** Everything is computed on the server from the number of guesses made. Images are blurred and cropped on the server, never with CSS, which cheaters could undo.
+2. **Our own database holds the games.** The data source is read only by an import script, never at play time. Autocomplete, clues and stats all hit Postgres.
+3. **NestJS owns game rules, Next.js owns screens**, as in the current architecture. The browser calls same-origin `/api/games/...`, and the existing proxy already forwards cookies, `Set-Cookie` and binary bodies, so no proxy changes are expected.
+
+## The game
+
+Ten clues, ten guesses. Clue 1 is shown at the start. Each wrong guess (or "Skip") reveals the next clue. Guess 10 wrong means you lose and the answer is revealed.
+
+| # | Clue | Notes |
+|---|------|-------|
+| 1 | Genres and game modes | e.g. "Role-playing, Adventure, Single player" |
+| 2 | Release year | |
+| 3 | Platforms | |
+| 4 | Developer | |
+| 5 | Publisher | If same as the developer, show franchise/series instead |
+| 6 | Themes and player perspective | e.g. "Fantasy, Open world, Third person" |
+| 7 | Franchise, or an alternative-name hint | Falls back to the number of words in the title |
+| 8 | Summary excerpt | Title (and its words) replaced with `█████` |
+| 9 | Blurred cover | Pixelated and blurred on the server |
+| 10 | Partial screenshot, then the full screenshot | See below |
+
+Clue 10 shows a cropped screenshot (~30% of the frame, position seeded per puzzle). If you reach the last guess, the full screenshot replaces it. So the ladder has 11 reveal steps over 10 guesses: the final wrong guess reveals the full screenshot before the answer. The exact order is easy to tune in one file.
+
+Rules:
+- A guess must be a game picked from autocomplete (an id, not free text), which avoids typo disputes.
+- The same game cannot be guessed twice. "Skip" counts as a wrong guess.
+- Day boundary is **UTC midnight**, with a countdown to the next puzzle.
+- Only games that have every required field (developer, publisher, genres, platforms, release date, summary, cover, at least 3 screenshots) can be answers.
+
+## Architecture
+
+```
+Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesModule ──► Neon Postgres
+   ▲                                                      │
+   └──── processed images (HMAC-signed URLs, CDN-cached) ◄┘
+                      IGDB ──(import script only)──► Postgres
+```
+
+### Identity: signed-in or anonymous
+- Signed-in players are identified by their Better Auth session (the API already validates it).
+- Anonymous players get an `httpOnly`, `SameSite=Lax`, `Secure` (in production) cookie holding a random UUID. It is set by the API on the **first guess only**, so merely loading the page writes nothing.
+- When a request has both a session and an anonymous cookie, the API **claims** the anonymous attempts for the user (skipping any puzzle the user already played), then clears the cookie. No Better Auth plugin is needed, so the header, `GuestPage` and `/account` behave as they do today.
+
+### Database (additive SQL migrations in `apps/api/migrations`)
+- `schema_migrations(name, applied_at)`: used by a small runner script.
+- `game(id uuid, source, source_id, name, slug, search_name, release_date, summary, developers[], publishers[], genres[], platforms[], themes[], game_modes[], perspectives[], franchises[], alt_names[], cover_url, screenshot_urls[], popularity, answer_eligible, imported_at)` with `unique(source, source_id)`. It is denormalised on purpose (clues are just reads) and **source-agnostic**: full image URLs and a `source` column instead of IGDB-specific ids.
+- `puzzle(id, mode, puzzle_date, game_id, unique(mode, puzzle_date))`: created lazily on the first request of the day with `INSERT ... ON CONFLICT DO NOTHING`, picking a random eligible game not used in the last 365 days. No cron job is needed and a missed day cannot break the site.
+- `attempt(id, puzzle_id, user_id null → "user"(id), anon_id null, status 'playing'|'won'|'lost', guess_count, finished_at)` with a check that exactly one of `user_id`/`anon_id` is set, and unique `(puzzle_id, user_id)` and `(puzzle_id, anon_id)`.
+- `guess(attempt_id, position, game_id null, correct)` for skips (`game_id` null).
+- Extensions: `pg_trgm` and `unaccent` for fuzzy autocomplete. Both are available on Neon and in the CI `postgres:17-alpine` image.
+
+### API (`apps/api/src/games`, public routes marked `@Public()`)
+| Route | Purpose |
+|-------|---------|
+| `GET /games/search?q=` | Autocomplete: top 8 by name similarity and popularity, returns `{id, name, year}`. Cacheable (`s-maxage`). |
+| `GET /games/clue-master/today` | Puzzle number, clues unlocked so far, past guesses, status. After finishing: the answer and stats. Never contains locked clues. |
+| `POST /games/clue-master/today/guess` | Body `{gameId}` or `{skip: true}`. Transactional (`SELECT ... FOR UPDATE` on the attempt), idempotent against double-clicks, rejects after finishing. |
+| `GET /games/clue-master/stats` | Your stats (played, win %, streaks, distribution) plus today's global distribution. |
+| `GET /games/images/:token` | Serves a processed image; see below. |
+
+### Images
+- State responses include image URLs only for unlocked stages: `/api/games/images/{puzzleId}.{stage}.{hmac}`. The HMAC key is derived from `BETTER_AUTH_SECRET` (no new secret to manage).
+- The endpoint verifies the HMAC, fetches the original from the stored image URL (host allowlist, so it can only reach the configured image CDNs), processes it with `sharp` (cover: downscale to ~24px, upscale and blur, which cannot be deconvolved like a plain gaussian blur; screenshot: seeded crop), and responds with `Cache-Control: public, s-maxage=31536000, immutable`. All players share one processed copy per puzzle and stage.
+- **Risk to check first:** that `sharp` runs in the deployed Nest service on Vercel. Fallback: put the image route in a Next route handler (Next already ships `sharp`).
+
+### Stats
+- Personal: played, wins, win %, current and best streak (consecutive puzzle dates with a win), guess distribution, computed on demand.
+- Global per puzzle: distribution of guesses among finished attempts, win rate, player count, cached for 60 seconds. The result card shows "Solved in 4 · better than 63% of players".
+- Share button copies a spoiler-free emoji line: `Clue Master #42  🟥🟥🟥🟩  4/10`.
+
+### Web (`apps/web`)
+- `/games`: hub listing games from a small registry (`src/lib/games.ts`), so future daily games just add an entry. Add a "Games" link to the header and a link from the home page.
+- `/games/clue-master`: static shell with a `Suspense` boundary (fits `cacheComponents`) and a client component that loads `/api/games/clue-master/today`.
+  - Clue stack: unlocked clues as cards, the newest highlighted, locked ones as dimmed "Clue 5 · locked" placeholders.
+  - Autocomplete combobox (shadcn `command` + `popover`, which adds `cmdk`), debounced, keyboard accessible, plus a Skip button.
+  - Guess history with ✗ marks, result card (answer cover, stats histogram, share, countdown), and a nudge for anonymous players: "Sign in to keep your streak".
+- Stories for each new component. `alt` text for images states what is shown, not the game.
+
+## Infrastructure, CI and configuration
+
+| Area | Change |
+|------|--------|
+| Migrations | `apps/api/scripts/migrate.mjs` runs numbered SQL files in a transaction with an advisory lock. Root `pnpm db:migrate` runs the Better Auth migration **first** (the `attempt` table references `"user"`), then this one. Every place that calls `pnpm --filter web run db:migrate` (`staging.yml`, `release.yml` line 121, `db-migrate.yml`) switches to the root command. The PR integration job and release verify job already call the root command. |
+| `db:reset` | Data reset currently truncates **every** public table. It must skip `schema_migrations` (otherwise migrations re-run on existing tables) and the catalogue table `game`, which is slow to refill. `--drop` still drops everything, and the follow-up migrate plus an import restore it. Add a test for the skip list. |
+| Catalogue import | `apps/api/scripts/import-games.mjs` (`pnpm games:import`) with a **provider interface**: each provider (`providers/igdb.mjs` first) turns its API into one normalised record shape, and the shared code handles filtering, eligibility, upserts (by `source` + `source_id`) and rate limiting (IGDB allows 4 requests/second; we stay at ≤3). Plus a manual `games-import.yml` workflow modelled on `db-migrate.yml` (choose staging or production; production keeps the approval gate). Resumable. |
+| Secrets | `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`: local `.env.local` (add to `.env.example`) and the `staging` and `production` GitHub environments. **Not** added to Vercel, because runtime never calls IGDB. |
+| Runtime env | No new Vercel variables. `DATABASE_URL` (pooled) is already available to the API. |
+| CI | Integration tests (below) run in the existing Postgres service job. Add `apps/api` migrations to its schema step. |
+| Costs | Free. Data is tens of MB, well under Neon's free storage. Only the first request after idle wakes Neon compute. |
+
+## Testing
+
+- **Unit (API, Vitest):** clue ladder builder (fallbacks when developer equals publisher, missing franchise), summary redaction, guess state machine (win, lose at 10, duplicate guess, guess after finish, skip), streak calculation, UTC day boundary, image HMAC (tamper rejected, locked stage rejected), image processing output sizes.
+- **HTTP e2e (fake repository):** the contract test that matters most: the JSON for an in-progress puzzle contains no answer, no locked clue and no unlocked-later image URL.
+- **Integration (Postgres in CI):** migrations apply cleanly twice; two concurrent "today" requests create exactly one puzzle; concurrent guesses leave a consistent attempt; anonymous → user claim (including the conflict case); stats aggregates; search ranking and unaccented matching.
+- **Web (node:test):** pure helpers such as the share-text formatter, countdown and registry. Stories build in `build-storybook`.
+- Manual browser check at the end: layout, combobox, blur strength and crop on a few real games.
+
+## Rollout order
+1. Merge schema + migration runner + workflow changes. Staging migrates `dev` automatically.
+2. Create the Twitch app, add the secrets, import the catalogue into `dev` and spot-check data quality (missing screenshots, odd titles, editions and DLC leaking in).
+3. Merge the API, then the web UI. Play on staging (`www.dandoescode.online`) for a few days of puzzles.
+4. Import into production through the workflow, then release as usual. Smoke test gains `GET /api/games/clue-master/today` (200 and no answer field).
+5. Update `README.md`, `.github/project-context.md` (it still says no domain model exists beyond users and sessions), and the API and web docs in the same PRs as the code.
+
+## Going commercial later
+
+"Free API" and "free to show the images" are two separate questions, so a commercial launch means answering both. What I checked:
+
+| Source | Commercial use | Notes |
+|--------|----------------|-------|
+| **IGDB** (Twitch) | Free tier is non-commercial only (their docs). Commercial use needs terms agreed with Twitch, which I could not confirm from the docs. | Best data: release dates, developers, publishers, genres, platforms, themes, franchises, covers, screenshots. |
+| **RAWG** | Free plan is non-commercial only, 20,000 requests/month, backlinks required. The **Business plan is $149/month** for commercial use, 50,000 requests/month. | Covers most fields; the same image-rights caveat applies. |
+| **Steam store/Web API** | Governed by the Steam Subscriber Agreement. Not verified for commercial use. | Steam games only, but strong screenshots and genres. |
+| **Wikidata** | CC0 data, free for any use. | Structured facts only (developer, publisher, genre, platform, release date, series). No screenshots or covers. |
+| **Giant Bomb, MobyGames** | Could not be checked (their pages blocked my request). | Treat as unknown until read directly. |
+
+Practical points:
+- **Images are the harder problem.** Covers and screenshots belong to their publishers. An API licence, even a commercial one, does not necessarily license displaying them in a commercial product. Before monetising, get legal advice on fair use, or use publisher press-kit/media terms, or use only screenshots from sources that allow it.
+- A realistic commercial setup could be: **Wikidata for facts** (free to use) **plus a licensed or press-kit image source**, or a paid API (RAWG Business, or IGDB under agreed terms).
+
+How the plan keeps that option open at almost no cost:
+1. The schema is source-agnostic (`source` + `source_id`, full image URLs), so switching providers does not touch tables, API, or UI.
+2. The importer has a provider interface, so adding `providers/rawg.mjs` or `providers/wikidata.mjs` is one new file.
+3. Imports are re-runnable and upsert by `(source, source_id)`. A migration to a new provider is: import into `dev`, compare, re-run for production, and re-pick eligible answers.
+4. Attribution text is a single component, so credits change in one place.
+5. A short "Data and image sources" section in the README records the licence status, so the commercial question gets revisited before ads or paid features ship.
+
+## Out of scope for v1 (and how the design leaves room)
+- Archive of past puzzles: `puzzle` is already keyed by date and mode.
+- More modes (screenshot zoom, cover pixel-reveal, higher or lower, etc.): `mode` column and `/games/<slug>` registry.
+- Admin override of a day's answer: possible by inserting a `puzzle` row in advance.
+- Accepting alternative editions or remasters as correct: v1 filters editions and DLC out of the answer pool, and a later `same_as` link can accept them.
+
+## Work breakdown
+
+Each item is meant to be one PR. "Needs" lists the items that must be merged (or at least done) first.
+
+| # | Item | Needs | Scope |
+|---|------|-------|-------|
+| 1 | `spike-sharp-igdb`: spike `sharp` on Vercel and IGDB access | none | The user creates a Twitch app and stores `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` in the root `.env.local`. Run a sample IGDB query to confirm field names (for example `game_type` versus `category`, `version_parent`) and how to rank by popularity. Deploy a tiny throwaway Nest route that uses `sharp` to a preview and confirm it works; if not, plan the image route in Next instead. Throwaway code, so no PR unless the findings change this plan (then update this file). |
+| 2 | `db-migrations`: SQL migration runner and games schema | none | `apps/api/migrations` and `apps/api/scripts/migrate.mjs` (advisory lock, `schema_migrations`). Tables `game` (source-agnostic), `puzzle`, `attempt`, `guess`; extensions `pg_trgm` and `unaccent`. Root `pnpm db:migrate` runs the Better Auth migration first, then this one. |
+| 3 | `db-tooling`: `db:reset` and workflow updates | 2 | Data reset must skip `schema_migrations` and `game`. Switch `staging.yml`, the release job in `release.yml` and `db-migrate.yml` to the root `pnpm db:migrate`. Add a test for the reset skip list. |
+| 4 | `igdb-import`: provider-based catalogue import | 1, 2 | `apps/api/scripts/import-games.mjs` (`pnpm games:import`), a provider interface with `providers/igdb.mjs` first, a normalised record shape, edition and DLC filtering, the answer-eligibility flag (~1,500 games), resumable and rate limited. `games-import.yml` manual workflow, `.env.example` entries, and the two secrets in the `staging` and `production` GitHub environments (the user adds them). |
+| 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Public routes use `@Public()`. |
+| 6 | `api-images`: signed processed image endpoint | 5, 1 | HMAC token derived from `BETTER_AUTH_SECRET`, `sharp` cover pixelate and blur, seeded screenshot crop, full screenshot, host allowlist, immutable caching. |
+| 7 | `web-games-ui`: games hub and Clue Master UI | 5 | shadcn `command` and `popover`; `/games` hub and registry; the game screen, result card, stats, share, countdown, sign-in nudge; header "Games" link and a home page link; stories. |
+| 8 | `tests-games`: games tests | 6 | Unit tests, the no-leak e2e contract test, Postgres integration tests (concurrency, claim, stats, search), web helper tests; extend the CI integration job. Write tests alongside items 5 to 7 where practical; this item covers what is left. |
+| 9 | `docs-rollout`: docs, smoke test and rollout | 3, 4, 7, 8 | README (including the "Data and image sources" section recording licence status), project-context, API and web docs, an attribution component, smoke check; import into `dev`, verify on staging, import into production, release. |
+
+Items 2, 4, 5 and 7 can overlap once their dependencies are merged; 1 should happen first because it can change items 4 and 6.
+
+## Risks
+- **Licensing:** IGDB's free tier is non-commercial. Ads or paid features need a different source or agreement, and publishers' cover and screenshot rights need separate thought (see "Going commercial later").
+- **Data quality:** IGDB data is crowd-sourced; the import filters and a manual review of the answer pool are essential.
+- **Serverless image processing:** see the `sharp` check above.
+- **Cheating through the network tab:** covered by the "no locked data in responses" test.
