@@ -49,4 +49,13 @@ pnpm --filter api build
 
 Unit and e2e tests use Vitest. E2e tests use Supertest against a Nest application instance, so they can verify the HTTP contract without requiring a separately running server.
 
+## Database migrations
+
+The API's tables (the game catalogue, daily puzzles and attempts; see [the Clue Master plan](../../../docs/plans/clue-master/plan.md)) are created by numbered SQL files in `apps/api/migrations`, applied by `scripts/migrate.mjs` (`pnpm --filter api run db:migrate`, or `pnpm db:migrate` from the root, which runs the Better Auth migration first because the `attempt` table references `"user"`).
+
+- Add a new file named `NNNN_description.sql` with the next number. Never edit a file that has been applied somewhere; add a new one.
+- Each file runs in its own transaction and is recorded in `schema_migrations`, so reruns skip it. An advisory lock stops two runs from overlapping.
+- Keep changes additive across a release: the previous code keeps running briefly against the new schema (see the release workflow in the README).
+- `db:reset` keeps `schema_migrations` and the `game` catalogue (a data reset), because clearing the ledger would re-run migrations on existing tables and the catalogue is slow to import again. The list lives in `apps/web/scripts/reset-guard.mjs`; add new long-lived tables there.
+
 The auth integration test (`test/auth-session.integration-spec.ts`, `pnpm test:integration`) signs a user in with the real web auth config and checks that `AuthService` accepts the resulting session cookie, so a change to the secret, cookie names or base URL on either side fails the test. It needs a Postgres database with the auth schema and is skipped unless `TEST_DATABASE_URL` is set. CI runs it against a Postgres service container. To run it locally, start a throwaway Postgres (for example `docker run -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=auth_test -p 5432:5432 postgres:17-alpine`), then set `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` and `TEST_DATABASE_URL` in the shell, run `pnpm db:migrate`, and finally `pnpm test:integration`. The test only creates and removes its own user, but do not point it at a database you care about.

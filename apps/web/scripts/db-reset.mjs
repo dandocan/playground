@@ -2,11 +2,12 @@ import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { resetBlocker } from "./reset-guard.mjs";
+import { resetBlocker, tablesToClear } from "./reset-guard.mjs";
 
 // Usage: db-reset.mjs [--drop] [--yes] [--dry-run]
-//   (default)  delete all rows from every table in the public schema, keeping the schema
-//   --drop     drop every table in the public schema, then re-run the auth migration
+//   (default)  delete all rows from every table in the public schema except the ones in
+//              PRESERVED_TABLES, keeping the schema
+//   --drop     drop every table in the public schema, then re-run the migrations
 //   --yes      skip the confirmation prompt (required in GitHub Actions)
 //   --dry-run  show the target and row counts without changing anything
 const args = new Set(process.argv.slice(2));
@@ -31,18 +32,20 @@ try {
     "select tablename from pg_tables where schemaname = 'public' order by tablename",
   );
   const tables = rows.map((row) => row.tablename);
+  const toClear = drop ? tables : tablesToClear(tables);
 
   console.log(`Target: ${new URL(url).hostname}${branch ? ` (Neon branch: ${branch})` : ""}`);
   for (const table of tables) {
     const { rows: count } = await client.query(`select count(*)::int as n from ${quote(table)}`);
-    console.log(`  ${table}: ${count[0].n} rows`);
+    const kept = toClear.includes(table) ? "" : " (kept)";
+    console.log(`  ${table}: ${count[0].n} rows${kept}`);
   }
   if (tables.length === 0) console.log("  (no tables in the public schema)");
 
   if (dryRun) {
     console.log("Dry run: nothing was changed.");
   } else {
-    if (tables.length === 0 && !drop) {
+    if (toClear.length === 0 && !drop) {
       console.log("Nothing to reset. Run `pnpm db:migrate` to create the tables.");
     } else {
       if (!yes) {
@@ -56,8 +59,8 @@ try {
         }
       }
 
-      if (tables.length > 0) {
-        const list = tables.map(quote).join(", ");
+      if (toClear.length > 0) {
+        const list = toClear.map(quote).join(", ");
         await client.query("begin");
         await client.query(
           drop ? `drop table if exists ${list} cascade` : `truncate table ${list} restart identity cascade`,
@@ -76,10 +79,12 @@ try {
 }
 
 if (!process.exitCode && !dryRun && drop) {
-  const migrate = spawnSync(
-    process.execPath,
-    [fileURLToPath(new URL("./db-migrate.mjs", import.meta.url))],
-    { stdio: "inherit", env: process.env },
-  );
-  process.exit(migrate.status ?? 1);
+  // The auth tables first: the game tables reference them.
+  for (const script of ["./db-migrate.mjs", "../../api/scripts/migrate.mjs"]) {
+    const migrate = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {
+      stdio: "inherit",
+      env: process.env,
+    });
+    if (migrate.status !== 0) process.exit(migrate.status ?? 1);
+  }
 }

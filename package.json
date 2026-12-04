@@ -15,7 +15,7 @@
     "test": "pnpm -r run test && node --test \"scripts/*.test.mjs\"",
     "test:e2e": "pnpm --filter api run test:e2e",
     "test:integration": "pnpm --filter api run test:integration",
-    "db:migrate": "pnpm --filter web run db:migrate",
+    "db:migrate": "pnpm --filter web run db:migrate && pnpm --filter api run db:migrate",
     "db:reset": "pnpm --filter web run db:reset",
     "env:sync": "node scripts/sync-vercel-env.mjs"
   },

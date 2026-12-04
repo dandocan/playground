@@ -34,4 +34,4 @@ jobs:
       - name: Apply migrations
         env:
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-        run: pnpm --filter web run db:migrate
+        run: pnpm db:migrate

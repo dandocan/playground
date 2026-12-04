@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resetBlocker } from "../scripts/reset-guard.mjs";
+import { resetBlocker, tablesToClear } from "../scripts/reset-guard.mjs";
 
 const url = "postgresql://user:pass@host/db";
 
@@ -36,4 +36,10 @@ test("resetBlocker", async (t) => {
     assert.match(resetBlocker({ env, yes: false }), /--yes/);
     assert.equal(resetBlocker({ env, yes: true }), null);
   });
+});
+
+test("tablesToClear keeps the migration ledger and the game catalogue", () => {
+  const tables = ["attempt", "game", "guess", "puzzle", "schema_migrations", "session", "user"];
+  assert.deepEqual(tablesToClear(tables), ["attempt", "guess", "puzzle", "session", "user"]);
+  assert.deepEqual(tablesToClear(["game", "schema_migrations"]), []);
 });

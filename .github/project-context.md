@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint and a protected `GET /me`; a global guard requires a valid Better Auth session on every route not marked `@Public()`. Do not assume a domain model beyond users and sessions exists.
+This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint and a protected `GET /me`; a global guard requires a valid Better Auth session on every route not marked `@Public()`. Do not assume a domain model beyond users, sessions and the games tables exists. The games schema (`game`, `puzzle`, `attempt`, `guess`) is migrated and tested, but no API routes or screens use it yet; see [the Clue Master plan](../docs/plans/clue-master/plan.md).
 
 See the [README](../README.md) for setup, environment variables, and root commands.
 
@@ -33,6 +33,7 @@ See the [README](../README.md) for setup, environment variables, and root comman
 | API module composition    | [`apps/api/src/app.module.ts`](../apps/api/src/app.module.ts) | Registers controllers and providers            |
 | API session guard         | [`apps/api/src/auth`](../apps/api/src/auth)                   | Global `AuthGuard`, `@Public()`, `@CurrentUser()` and the session lookup |
 | API HTTP endpoints        | `apps/api/src/*controller.ts`                                 | Keep transport concerns in controllers         |
+| API SQL migrations        | [`apps/api/migrations`](../apps/api/migrations)               | Numbered files applied by `apps/api/scripts/migrate.mjs`, after the Better Auth migration |
 | API behavior              | `apps/api/src/*service.ts`                                    | Put reusable application logic in services     |
 | API development notes     | [`apps/api/docs/README.md`](../apps/api/docs/README.md)       | Endpoint structure, tests, and validation      |
 
