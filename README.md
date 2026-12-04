@@ -45,8 +45,8 @@ Run these from the repository root:
 | `pnpm test:e2e` | Run backend HTTP integration tests |
 | `pnpm test:integration` | Run the web/API session test; needs `TEST_DATABASE_URL` (see the API docs), skipped otherwise |
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
-| `pnpm db:migrate` | Apply the Better Auth schema to the database in `DATABASE_URL_UNPOOLED` |
-| `pnpm db:reset` | Delete all rows in the dev database (`--drop` also drops the tables and re-runs the migration, `--dry-run` only shows the target) |
+| `pnpm db:migrate` | Apply the Better Auth schema, then the API's SQL migrations (`apps/api/migrations`), to the database in `DATABASE_URL_UNPOOLED` |
+| `pnpm db:reset` | Delete all rows in the dev database except the migration ledger and the game catalogue (`--drop` also drops every table and re-runs both migrations, `--dry-run` only shows the target) |
 
 To target one workspace, use commands such as `pnpm --filter web dev`
 or `pnpm --filter api start:dev`. Install dependencies from the root;
@@ -125,10 +125,10 @@ deployed site, and the `dev` branch for local development and Preview.
 
 | Task | Command | Effect |
 | --- | --- | --- |
-| DB: migrate dev | `pnpm db:migrate` | Creates any missing Better Auth tables and columns. Safe to repeat, never drops anything |
+| DB: migrate dev | `pnpm db:migrate` | Creates any missing Better Auth tables and columns, then applies pending API migrations. Safe to repeat, never drops anything |
 | DB: show reset target (dry run) | `pnpm db:reset --dry-run` | Shows the database and row counts, changes nothing |
-| DB: reset dev data | `pnpm db:reset` | Deletes all rows in every `public` table and keeps the schema |
-| DB: reset dev schema | `pnpm db:reset --drop` | Drops every `public` table, then re-runs `pnpm db:migrate` |
+| DB: reset dev data | `pnpm db:reset` | Deletes all rows in every `public` table except `schema_migrations` and the `game` catalogue, and keeps the schema |
+| DB: reset dev schema | `pnpm db:reset --drop` | Drops every `public` table, then re-runs `pnpm db:migrate` (the catalogue must be imported again) |
 
 Both resets show the target and row counts, then ask you to type the branch name.
 They read `DATABASE_URL_UNPOOLED` and `NEON_BRANCH` from the local env files (see
@@ -142,10 +142,10 @@ on `main`, and share one concurrency group so they never overlap. They run in th
 secret (the Neon `production` branch's non-pooled connection string) and can
 require a reviewer's approval.
 
-- **Database migrate (production):** applies the same migration as `pnpm db:migrate`.
+- **Database migrate (production):** applies the same migrations as `pnpm db:migrate`.
   Run it before deploying a change that needs new tables or columns, because the
   app fails with a "Database schema mismatch" error until the schema exists.
-- **Database reset (production):** choose `data` (delete all rows) or `schema` (drop
+- **Database reset (production):** choose `data` (delete all rows except the migration ledger and game catalogue) or `schema` (drop
   all tables and re-run the migration) and type `reset production` to confirm.
   Resets are destructive and cannot be undone, so Neon's point-in-time restore is
   the only way back.

@@ -1,5 +1,14 @@
 const PRODUCTION_BRANCH = /^(production|prod|main)$/i;
 
+// Tables a data reset keeps: the migration ledger (clearing it would make the migrations run
+// again on tables that already exist) and the game catalogue, which is slow to import again.
+// A schema reset (--drop) removes them too and the follow-up migration recreates the tables.
+export const PRESERVED_TABLES = ["schema_migrations", "game"];
+
+export function tablesToClear(tables) {
+  return tables.filter((table) => !PRESERVED_TABLES.includes(table));
+}
+
 // Returns the reason a reset must not run, or null when it is allowed.
 // Local runs are limited to non-production Neon branches; production resets only run
 // from GitHub Actions, where the workflow adds its own confirmation and approval.
