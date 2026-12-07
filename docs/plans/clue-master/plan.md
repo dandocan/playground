@@ -1,13 +1,51 @@
 # Daily games: "Clue Master" (first mode of GameGuessr)
 
-> **Status:** approved plan, no code written yet. Written on 2026-12-03 and meant to be picked up by a fresh session. Re-check the repo before relying on file names and line numbers below, because they may have moved.
+> **Meant to be picked up by a fresh session, possibly on another device.** Re-check the repo before relying on file names, because they may have moved. The "Current status" section below is the source of truth for where the work stands.
+
+## Current status
+
+_Last updated: 2026-12-07._
+
+| # | Item | State |
+|---|------|-------|
+| 1 | Spike: `sharp` on Vercel and IGDB access | **Done.** Findings are in "Spike findings" below (PR #61). |
+| 2 | Migration runner and games schema | **Done** (PR #62). Applied to `dev` and production. |
+| 3 | `db:reset` and workflow updates | **Done**, folded into PR #62 (reset keeps `schema_migrations` and `game`; all migrate workflows use the root `pnpm db:migrate`). |
+| 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
+| 5 | Games module in the API | **Next. Not started.** |
+| 6 | Signed processed image endpoint | Not started (needs 5). |
+| 7 | Games hub and Clue Master UI | Not started (needs 5). |
+| 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. |
+| 9 | Docs, smoke check, attribution, rollout | Not started. |
+
+State of the world:
+- Production and `dev` both have the games schema and the full catalogue. No API route or screen uses it yet, so nothing is visible to users.
+- Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
+- No open pull requests belong to this work.
+
+Facts from building steps 2 to 4 that later steps rely on:
+- **Importer decisions:** guessable games are IGDB types 0, 8, 9, 10 with at least 10 ratings. Answers are types 0 and 8 only (remasters are guessable but never the answer), with at least 120 ratings, every clue field present and at least 3 screenshots. These constants live in `apps/api/scripts/games-import`.
+- **`game.search_name`** is written by `normaliseName` in `apps/api/scripts/games-import/lib.mjs`. The search endpoint must normalise the player's query with exactly the same function (accents stripped only from the Combining Diacritical Marks block; other marks such as Japanese voiced-sound marks are kept). It has a trigram index (`pg_trgm`), so use `search_name % $1` and `similarity()`. The importer is a plain `.mjs` script, so TypeScript code in `src` cannot import it without moving the function; either duplicate it with a shared test, or move it into `src` and have the script import the compiled copy.
+- **Summaries:** about 70% of answer summaries contain the full title, so the redaction clue has to handle full titles, subtitles and abbreviations.
+- **Publishers and platforms:** many games list several regional publishers and long platform lists; cap them in the clue. Roughly 100 answers have more than three publishers and about 90 have more than eight platforms. About 200 answers have no franchise, so the franchise clue needs its fallback.
+- **Schema:** `attempt` has exactly one of `user_id` or `anon_id` (check constraint), unique per puzzle; `guess` allows null `game_id` for skips and blocks guessing the same game twice. See `apps/api/migrations/0001_games.sql`.
+- **Testing database:** integration specs read `TEST_DATABASE_URL` and skip without it. Locally create a temporary Neon branch of `dev` (`neon.cmd branches create --project-id sweet-frost-78708184 --name tmp-<x> --parent dev --no-secrets`), point `TEST_DATABASE_URL` at it, then delete the branch. CI runs them against a Postgres service container after `pnpm db:migrate`. The `pg` driver parses a `date` column as local midnight, so select `release_date::text` in tests.
+- **Remember when `dev` data is needed:** `dev` doubles as the staging database and holds the real catalogue, so do not truncate `game`; `pnpm db:reset` already keeps it.
+
+## Keeping this document current
+
+Every session that works on this plan must, before it finishes:
+1. Update the "Current status" table and "State of the world" (including the date), and add any new facts a later session needs.
+2. Record decisions that change the design in the relevant section, not only in a pull request.
+3. Include that update in the same pull request as the work, or open a small docs pull request if the work ended without one. If a session stops mid-item, write down what is done, what is not, and any uncommitted or unmerged branch names.
+4. Never leave the status claiming something is done that is not merged.
 
 ## Starting a new session
 
-- Read `.github/project-context.md` first. It describes the web/API split and the proxy, and it must be updated when this work changes ownership or test conventions.
+- Read `.github/project-context.md` first. It describes the web/API split and the proxy, and it must be updated when this work changes ownership or test conventions. Then read "Current status" above and start at the first item that is not done.
 - Work on one todo at a time, each as its own branch and PR (see the work breakdown at the end). Do not commit or open PRs unless asked.
 - Repository conventions that apply: PR titles are `type(app): summary` (for example `feat(api): add games schema`); commits end with the `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer; pnpm only; Vitest for the API and Node's test runner for the web app; run the narrowest check first, then `pnpm lint`, `pnpm test`, `pnpm build`.
-- Secrets never go in chat or in output. The user enters the Twitch client secret into `.env.local` (and later the GitHub environments); scripts read it from there.
+- Secrets never go in chat or in output; scripts read them from `.env.local`. A fresh device needs its own root `.env.local` (copy `.env.example`, or run `pnpm env:sync` for the Vercel-managed values) before anything touching the database can run. `env:sync` does not provide `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`, which are not in Vercel; they are only needed to run the importer locally, and the user has to add them by hand (the GitHub workflow has its own copies).
 - The user's local dev server on port 3000 may be running, so use another port for test servers.
 - Known environment facts: Windows with PowerShell 5.1; use `vercel.cmd`, `neon.cmd`; `vercel env add --force` silently no-ops, so use `vercel api -X PATCH` instead (not needed here, since no Vercel variables are added). Neon project `sweet-frost-78708184` has branches `production` and `dev`; create a temporary branch of `dev` for integration tests and delete it afterwards.
 - Existing DB tooling to extend: `apps/web/scripts/db-migrate.mjs` (Better Auth migration), `db-reset.mjs` and `reset-guard.mjs`, and the workflows `staging.yml`, `release.yml`, `db-migrate.yml`, `db-reset.yml`, `pull-request.yml`.
