@@ -1,0 +1,32 @@
+### Manual test of the Clue Master game (VS Code REST Client).
+### Start the API with a migrated, imported database: pnpm --filter api start:dev
+### Or go through the web proxy by using http://localhost:3000/api as the base URL.
+@baseUrl = http://localhost:3001
+
+### Autocomplete
+GET {{baseUrl}}/games/search?q=zelda
+
+### Today's puzzle. Run it first: one clue, no answer. The REST Client keeps the cm_anon cookie
+### that the first guess sets, so the requests below play as the same anonymous player.
+GET {{baseUrl}}/games/clue-master/today
+
+### Guess a game: paste an id from the search above. Position is the number of this guess.
+POST {{baseUrl}}/games/clue-master/today/guess
+Content-Type: application/json
+
+{ "position": 1, "gameId": "00000000-0000-0000-0000-000000000000" }
+
+### Skip a guess (counts as wrong and unlocks the next clue)
+POST {{baseUrl}}/games/clue-master/today/guess
+Content-Type: application/json
+
+{ "position": 2, "skip": true }
+
+### Repeating a position is answered with 409 and changes nothing
+POST {{baseUrl}}/games/clue-master/today/guess
+Content-Type: application/json
+
+{ "position": 2, "skip": true }
+
+### Your stats
+GET {{baseUrl}}/games/clue-master/stats

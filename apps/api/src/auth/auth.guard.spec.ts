@@ -2,6 +2,7 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from './auth.guard.js';
 import type { AuthService, SessionUser } from './auth.service.js';
+import { OptionalAuth } from './optional-auth.decorator.js';
 import { Public } from './public.decorator.js';
 
 const user: SessionUser = {
@@ -17,6 +18,9 @@ class ProtectedController {
 
   @Public()
   openHandler() {}
+
+  @OptionalAuth()
+  optionalHandler() {}
 }
 
 @Public()
@@ -88,5 +92,37 @@ describe('AuthGuard', () => {
     await expect(
       guard.canActivate(contextFor(ProtectedController, 'handler', { headers: {} })),
     ).rejects.toThrow('database unavailable');
+  });
+
+  describe('@OptionalAuth()', () => {
+    it('attaches the user when the session is valid', async () => {
+      getUser.mockResolvedValue(user);
+      const request: { headers: object; user?: SessionUser } = { headers: {} };
+
+      await expect(
+        guard.canActivate(contextFor(ProtectedController, 'optionalHandler', request)),
+      ).resolves.toBe(true);
+      expect(request.user).toEqual(user);
+    });
+
+    it('lets anonymous callers through without a user', async () => {
+      getUser.mockResolvedValue(null);
+      const request: { headers: object; user?: SessionUser } = { headers: {} };
+
+      await expect(
+        guard.canActivate(contextFor(ProtectedController, 'optionalHandler', request)),
+      ).resolves.toBe(true);
+      expect(request.user).toBeUndefined();
+    });
+
+    it('still surfaces lookup failures', async () => {
+      getUser.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(
+        guard.canActivate(
+          contextFor(ProtectedController, 'optionalHandler', { headers: {} }),
+        ),
+      ).rejects.toThrow('database unavailable');
+    });
   });
 });
