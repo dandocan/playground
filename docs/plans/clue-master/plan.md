@@ -12,16 +12,16 @@ _Last updated: 2026-12-07._
 | 2 | Migration runner and games schema | **Done** (PR #62). Applied to `dev` and production. |
 | 3 | `db:reset` and workflow updates | **Done**, folded into PR #62 (reset keeps `schema_migrations` and `game`; all migrate workflows use the root `pnpm db:migrate`). |
 | 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
-| 5 | Games module in the API | **Built, in review: PR #TBD** (not merged until that PR is). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. Image clues carry only a `stage`; no image URL yet. |
+| 5 | Games module in the API | **Built, in review: PR #69** (not merged until that PR is). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. Image clues carry only a `stage`; no image URL yet. |
 | 6 | Signed processed image endpoint | **Next after 5 merges.** Not started. It must add a signed `url` to each image clue in `buildState` (`clue-master.service.ts`) and serve the pictures; see "Image clues" below. |
 | 7 | Games hub and Clue Master UI | Not started (needs 5; image URLs need 6). |
 | 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Item 5's tests are in its PR. |
 | 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
 State of the world:
-- Production and `dev` both have the games schema and the full catalogue. The `/games` routes exist only in PR #TBD until it merges and is released, so nothing is visible to users yet.
+- Production and `dev` both have the games schema and the full catalogue. The `/games` routes exist only in PR #69 until it merges and is released, so nothing is visible to users yet.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- One open pull request belongs to this work: #TBD (item 5).
+- One open pull request belongs to this work: #69 (item 5).
 
 Facts from building item 5 (the games module) that later steps rely on:
 - **11 clues and 11 guesses**, not 10 (changed while building; the three pictures need three steps). Each wrong guess or skip unlocks the next clue, so the last guess is made with every clue visible. `CLUE_COUNT` and `MAX_GUESSES` live in `apps/api/src/games/clues.ts`. Finished players see all clues. The share text and stats distribution have 11 buckets.
@@ -128,7 +128,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 |-------|---------|
 | `GET /games/search?q=` | Autocomplete: top 8 by name similarity and popularity, returns `{id, name, year}`. Cacheable (`s-maxage`). |
 | `GET /games/clue-master/today` | Puzzle number, clues unlocked so far, past guesses, status. After finishing: the answer and stats. Never contains locked clues. |
-| `POST /games/clue-master/today/guess` | Body `{gameId}` or `{skip: true}`. Transactional (`SELECT ... FOR UPDATE` on the attempt), idempotent against double-clicks, rejects after finishing. |
+| `POST /games/clue-master/today/guess` | Body `{position, gameId}` or `{position, skip: true}`, where `position` is the guess number the client believes it is making. Transactional (`SELECT ... FOR UPDATE` on the attempt); a stale or repeated position, a repeated game, or a guess after finishing is `409`. |
 | `GET /games/clue-master/stats` | Your stats (played, win %, streaks, distribution) plus today's global distribution. |
 | `GET /games/images/:token` | Serves a processed image; see below. |
 
@@ -139,8 +139,8 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 
 ### Stats
 - Personal: played, wins, win %, current and best streak (consecutive puzzle dates with a win), guess distribution, computed on demand.
-- Global per puzzle: distribution of guesses among finished attempts, win rate, player count, cached for 60 seconds. The result card shows "Solved in 4 · better than 63% of players".
-- Share button copies a spoiler-free emoji line: `Clue Master #42  🟥🟥🟥🟩  4/10`.
+- Global per puzzle: distribution of guesses among finished attempts, win rate, player count; computed on demand (no cache yet). The result card shows "Solved in 4 · better than 63% of players".
+- Share button copies a spoiler-free emoji line: `Clue Master #42  🟥🟥🟥🟩  4/11`.
 
 ### Web (`apps/web`)
 - `/games`: hub listing games from a small registry (`src/lib/games.ts`), so future daily games just add an entry. Add a "Games" link to the header and a link from the home page.
@@ -216,7 +216,7 @@ Each item is meant to be one PR. "Needs" lists the items that must be merged (or
 | 2 | `db-migrations`: SQL migration runner and games schema | none | `apps/api/migrations` and `apps/api/scripts/migrate.mjs` (advisory lock, `schema_migrations`). Tables `game` (source-agnostic), `puzzle`, `attempt`, `guess`; extensions `pg_trgm` and `unaccent`. Root `pnpm db:migrate` runs the Better Auth migration first, then this one. |
 | 3 | `db-tooling`: `db:reset` and workflow updates | 2 | Data reset must skip `schema_migrations` and `game`. Switch `staging.yml`, the release job in `release.yml` and `db-migrate.yml` to the root `pnpm db:migrate`. Add a test for the reset skip list. |
 | 4 | `igdb-import`: provider-based catalogue import | 1, 2 | `apps/api/scripts/import-games.mjs` (`pnpm games:import`), a provider interface with `providers/igdb.mjs` first, a normalised record shape, edition and DLC filtering, the answer-eligibility flag (~1,500 games), resumable and rate limited. `games-import.yml` manual workflow, `.env.example` entries, and the two secrets in the `staging` and `production` GitHub environments (the user adds them). |
-| 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Public routes use `@Public()`. |
+| 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Routes use `@OptionalAuth()` (and `@Public()` for search). See "Current status". |
 | 6 | `api-images`: signed processed image endpoint | 5, 1 | HMAC token derived from `BETTER_AUTH_SECRET`, `sharp` cover pixelate and blur, seeded screenshot crop, full screenshot, host allowlist, immutable caching. |
 | 7 | `web-games-ui`: games hub and Clue Master UI | 5 | shadcn `command` and `popover`; `/games` hub and registry; the game screen, result card, stats, share, countdown, sign-in nudge; header "Games" link and a home page link; stories. |
 | 8 | `tests-games`: games tests | 6 | Unit tests, the no-leak e2e contract test, Postgres integration tests (concurrency, claim, stats, search), web helper tests; extend the CI integration job. Write tests alongside items 5 to 7 where practical; this item covers what is left. |
