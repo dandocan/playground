@@ -58,4 +58,16 @@ The API's tables (the game catalogue, daily puzzles and attempts; see [the Clue 
 - Keep changes additive across a release: the previous code keeps running briefly against the new schema (see the release workflow in the README).
 - `db:reset` keeps `schema_migrations` and the `game` catalogue (a data reset), because clearing the ledger would re-run migrations on existing tables and the catalogue is slow to import again. The list lives in `apps/web/scripts/reset-guard.mjs`; add new long-lived tables there.
 
+## Game catalogue import
+
+`pnpm games:import` (`scripts/import-games.mjs`) fills the `game` table. It is built from three parts under `scripts/games-import`:
+
+- **Providers** (`providers/igdb.mjs`) talk to one data source and yield normalised `GameRecord`s (the shape is documented in `lib.d.mts`). They own their rate limiting, retries and image URL format. To add a source, write a provider with `source`, `requiredEnv` and `fetchGames()`, register it in `import-games.mjs`, and add a `toRecord` test.
+- **`lib.mjs`** is source-independent: `normaliseName` (the autocomplete column; the API must normalise a player's query the same way), `isAnswerEligible` (every field a clue or screenshot needs, at least three screenshots, popularity at or above the answer cut-off) and `upsertGames` (one statement per page, matched on `(source, source_id)`).
+- **`import-games.mjs`** is the command line: options, the database connection and progress output.
+
+For IGDB, `game_type` decides what is imported: main games, remakes, remasters and expanded games are guessable, and only main games and remakes can be the daily answer. Editions (`version_parent`), DLC and the like are skipped. Tests: `test/games-import.spec.ts` (unit, including pagination and retry against a fake API) and `test/games-import.integration-spec.ts` (the upsert against Postgres, run with `TEST_DATABASE_URL`).
+
+The importer's `.d.mts` files exist so the TypeScript tests can import the `.mjs` scripts with types. Update them when you change an exported signature.
+
 The auth integration test (`test/auth-session.integration-spec.ts`, `pnpm test:integration`) signs a user in with the real web auth config and checks that `AuthService` accepts the resulting session cookie, so a change to the secret, cookie names or base URL on either side fails the test. It needs a Postgres database with the auth schema and is skipped unless `TEST_DATABASE_URL` is set. CI runs it against a Postgres service container. To run it locally, start a throwaway Postgres (for example `docker run -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=auth_test -p 5432:5432 postgres:17-alpine`), then set `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` and `TEST_DATABASE_URL` in the shell, run `pnpm db:migrate`, and finally `pnpm test:integration`. The test only creates and removes its own user, but do not point it at a database you care about.

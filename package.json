@@ -17,6 +17,7 @@
     "test:integration": "pnpm --filter api run test:integration",
     "db:migrate": "pnpm --filter web run db:migrate && pnpm --filter api run db:migrate",
     "db:reset": "pnpm --filter web run db:reset",
+    "games:import": "pnpm --filter api run games:import",
     "env:sync": "node scripts/sync-vercel-env.mjs"
   },
   "license": "UNLICENSED",
