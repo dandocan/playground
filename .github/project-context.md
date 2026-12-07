@@ -34,6 +34,7 @@ See the [README](../README.md) for setup, environment variables, and root comman
 | API session guard         | [`apps/api/src/auth`](../apps/api/src/auth)                   | Global `AuthGuard`, `@Public()`, `@CurrentUser()` and the session lookup |
 | API HTTP endpoints        | `apps/api/src/*controller.ts`                                 | Keep transport concerns in controllers         |
 | API SQL migrations        | [`apps/api/migrations`](../apps/api/migrations)               | Numbered files applied by `apps/api/scripts/migrate.mjs`, after the Better Auth migration |
+| Game catalogue import     | [`apps/api/scripts/games-import`](../apps/api/scripts/games-import) | Provider-based importer behind `pnpm games:import` and the **Games import** workflow; it needs Twitch credentials locally and in the GitHub environments, never in Vercel |
 | API behavior              | `apps/api/src/*service.ts`                                    | Put reusable application logic in services     |
 | API development notes     | [`apps/api/docs/README.md`](../apps/api/docs/README.md)       | Endpoint structure, tests, and validation      |
 

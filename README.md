@@ -47,6 +47,7 @@ Run these from the repository root:
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
 | `pnpm db:migrate` | Apply the Better Auth schema, then the API's SQL migrations (`apps/api/migrations`), to the database in `DATABASE_URL_UNPOOLED` |
 | `pnpm db:reset` | Delete all rows in the dev database except the migration ledger and the game catalogue (`--drop` also drops every table and re-runs both migrations, `--dry-run` only shows the target) |
+| `pnpm games:import` | Fill or refresh the game catalogue from IGDB (`--dry-run` only reports; see "Importing the game catalogue") |
 
 To target one workspace, use commands such as `pnpm --filter web dev`
 or `pnpm --filter api start:dev`. Install dependencies from the root;
@@ -149,6 +150,31 @@ require a reviewer's approval.
   all tables and re-run the migration) and type `reset production` to confirm.
   Resets are destructive and cannot be undone, so Neon's point-in-time restore is
   the only way back.
+
+### Importing the game catalogue
+
+The daily games read their games from the `game` table, which `pnpm games:import` fills
+from [IGDB](https://www.igdb.com). The running app never calls IGDB; only this script and
+workflow do.
+
+- **Locally:** set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` (a free application at
+  [dev.twitch.tv/console](https://dev.twitch.tv/console), client type Confidential) in the root
+  `.env.local` and run `pnpm db:migrate` first. `pnpm games:import --dry-run` fetches and reports
+  without touching the database; `--limit 600` does a short trial run. It targets
+  `DATABASE_URL_UNPOOLED`, so it fills your dev database.
+- **Options:** `--min-ratings` (default 10) is how popular a game must be to appear in the guess box,
+  about 10,800 games; `--answer-min-ratings` (default 120) is how popular it must be to be a daily
+  answer, about 1,460 games that also have every field the clues need. A full run takes under a minute
+  and the catalogue is about 25 MB.
+- **Safe to repeat:** games are matched on `(source, source_id)` and refreshed in place. Nothing is
+  deleted, so a game that later falls below the cut-off keeps its last values.
+- **From GitHub:** the **Games import** workflow (run from `main`) takes a `staging` or `production`
+  target and runs in the matching GitHub environment, which needs the `DATABASE_URL_UNPOOLED`,
+  `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets. Production keeps its reviewer approval.
+  Run the import after the schema exists there (staging migrates on every push to `main`, production on
+  every release).
+- **Data terms:** IGDB's free tier is for non-commercial use. See "Going commercial later" in
+  [the Clue Master plan](docs/plans/clue-master/plan.md) before adding ads or paid features.
 
 ### Releasing to production
 
