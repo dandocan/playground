@@ -15,6 +15,7 @@ _Last updated: 2026-12-07._
 | 5 | Games module in the API | **Built, in review: PR #69** (not merged until that PR is). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. Image clues carry only a `stage`; no image URL yet. |
 | 6 | Signed processed image endpoint | **Next after 5 merges.** Not started. It must add a signed `url` to each image clue in `buildState` (`clue-master.service.ts`) and serve the pictures; see "Image clues" below. |
 | 7 | Games hub and Clue Master UI | Not started (needs 5; image URLs need 6). |
+| 7b | Schedule puzzles ahead (nice to have) | **Recommended after 7, before 9. Not blocking.** Not started. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
 | 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Item 5's tests are in its PR. |
 | 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
@@ -118,7 +119,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 ### Database (additive SQL migrations in `apps/api/migrations`)
 - `schema_migrations(name, applied_at)`: used by a small runner script.
 - `game(id uuid, source, source_id, name, slug, search_name, release_date, summary, developers[], publishers[], genres[], platforms[], themes[], game_modes[], perspectives[], franchises[], alt_names[], cover_url, screenshot_urls[], popularity, answer_eligible, imported_at)` with `unique(source, source_id)`. It is denormalised on purpose (clues are just reads) and **source-agnostic**: full image URLs and a `source` column instead of IGDB-specific ids.
-- `puzzle(id, mode, puzzle_date, game_id, unique(mode, puzzle_date))`: created lazily on the first request of the day with `INSERT ... ON CONFLICT DO NOTHING`, picking a random eligible game not used in the last 365 days. No cron job is needed and a missed day cannot break the site.
+- `puzzle(id, mode, puzzle_date, game_id, unique(mode, puzzle_date))`: created lazily on the first request of the day with `INSERT ... ON CONFLICT DO NOTHING`, picking a random eligible game not used in the last 365 days. A missed day cannot break the site. Item 7b adds a weekly scheduled job that creates the next 14 days ahead of time; lazy creation stays as the fallback.
 - `attempt(id, puzzle_id, user_id null → "user"(id), anon_id null, status 'playing'|'won'|'lost', guess_count, finished_at)` with a check that exactly one of `user_id`/`anon_id` is set, and unique `(puzzle_id, user_id)` and `(puzzle_id, anon_id)`.
 - `guess(attempt_id, position, game_id null, correct)` for skips (`game_id` null).
 - Extensions: `pg_trgm` and `unaccent` for fuzzy autocomplete. Both are available on Neon and in the CI `postgres:17-alpine` image.
@@ -203,7 +204,7 @@ How the plan keeps that option open at almost no cost:
 ## Out of scope for v1 (and how the design leaves room)
 - Archive of past puzzles: `puzzle` is already keyed by date and mode.
 - More modes (screenshot zoom, cover pixel-reveal, higher or lower, etc.): `mode` column and `/games/<slug>` registry.
-- Admin override of a day's answer: possible by inserting a `puzzle` row in advance.
+- Admin override of a day's answer: possible by inserting a `puzzle` row in advance; item 7b makes this a command.
 - Accepting alternative editions or remasters as correct: v1 filters editions and DLC out of the answer pool, and a later `same_as` link can accept them.
 
 ## Work breakdown
@@ -223,6 +224,22 @@ Each item is meant to be one PR. "Needs" lists the items that must be merged (or
 | 9 | `docs-rollout`: docs, smoke test and rollout | 3, 4, 7, 8 | README (including the "Data and image sources" section recording licence status), project-context, API and web docs, an attribution component, smoke check; import into `dev`, verify on staging, import into production, release. |
 
 Items 2, 4, 5 and 7 can overlap once their dependencies are merged; 1 should happen first because it can change items 4 and 6.
+
+### Scheduling puzzles ahead (item 7b, nice to have)
+
+Added on 2026-12-08 at the owner's suggestion: puzzles should be created by a scheduled job rather than by the first player of the day, and, since scheduled runs are limited, one run can create several days ahead so the job only needs to run weekly.
+
+**Recommendation: do it as a nice to have after item 7 and before launch, not as a step between 5 and 6.** Reasons: it changes nothing a player can see until the UI exists; lazy creation is already race-safe (concurrent first requests create exactly one puzzle, tested), so it is not a correctness problem; and its main benefits (the owner can see or replace tomorrow's answer before it is live, and no player waits for the first-of-the-day insert, which costs a few milliseconds) are small until there are real players. Do it before launch because the preview and override are worth having on day one.
+
+What to build:
+- **Keep lazy creation as the fallback, always.** A failed or delayed job must never leave a day without a puzzle.
+- **One place for the pick.** Move the "pick a random eligible game not used in the last 365 days" insert into a Postgres function (migration `0002`, for example `create_puzzle(mode, date)`), and call it from both `GamesRepository.getOrCreatePuzzle` and the scheduler, so the rules cannot drift between a TypeScript copy and a script copy.
+- **A script and workflow.** `pnpm games:schedule` (in `apps/api/scripts`, `.mjs` like the importer) with `--days 14` (create the missing puzzles from today through the next 14 days), `--list` (show upcoming puzzles with their answers, for the owner only), and `--date YYYY-MM-DD --game <slug or id>` (override a day, refusing if the puzzle already has attempts). A `games-schedule.yml` workflow runs it on a **weekly** `schedule:` and on `workflow_dispatch`.
+- **Weekly, creating two weeks ahead (the owner's suggestion).** Each run leaves at least a week of puzzles beyond the next run, so a late, skipped or failed run is harmless: the buffer covers it, and lazy creation covers anything beyond. It also makes the schedule's limits irrelevant (see below). Run it once at launch so the first two weeks exist immediately. A run that finds everything already created does nothing.
+- **Why GitHub Actions rather than Vercel Cron.** Vercel Hobby cron allows at most one run a day with an unpredictable start (documented precision is ±59 minutes). A weekly job fits within that, so Vercel Cron would now work, but it calls a route on the deployment, which here would be a public API route needing a new `CRON_SECRET` variable. A GitHub schedule needs no new public surface and reuses the `DATABASE_URL_UNPOOLED` secret; its start can also be delayed, which does not matter at this cadence.
+- **Approval.** The `production` GitHub environment requires the owner's approval, so the scheduled run waits for one click a week, which is acceptable and keeps the production gate intact (recommended). If that becomes annoying, use a second environment such as `production-schedule` (main-only, no reviewer, only `DATABASE_URL_UNPOOLED`); it gives that workflow the same database credential, but only the committed script from `main` can run. `staging` has no reviewer, so it can schedule without a click.
+- **Tests:** the function (idempotent, no repeat within 365 days, concurrent calls create one puzzle), the script's `--days`, `--list` and override rules, and that an override cannot replace a puzzle with attempts.
+- **Docs:** README (workflow and commands), API docs, and update "Admin override" in "Out of scope".
 
 ## Spike findings (work breakdown item 1, done 2026-12-03)
 
