@@ -12,16 +12,28 @@ _Last updated: 2026-12-07._
 | 2 | Migration runner and games schema | **Done** (PR #62). Applied to `dev` and production. |
 | 3 | `db:reset` and workflow updates | **Done**, folded into PR #62 (reset keeps `schema_migrations` and `game`; all migrate workflows use the root `pnpm db:migrate`). |
 | 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
-| 5 | Games module in the API | **Next. Not started.** |
-| 6 | Signed processed image endpoint | Not started (needs 5). |
-| 7 | Games hub and Clue Master UI | Not started (needs 5). |
-| 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. |
-| 9 | Docs, smoke check, attribution, rollout | Not started. |
+| 5 | Games module in the API | **Built, in review: PR #69** (not merged until that PR is). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. Image clues carry only a `stage`; no image URL yet. |
+| 6 | Signed processed image endpoint | **Next after 5 merges.** Not started. It must add a signed `url` to each image clue in `buildState` (`clue-master.service.ts`) and serve the pictures; see "Image clues" below. |
+| 7 | Games hub and Clue Master UI | Not started (needs 5; image URLs need 6). |
+| 7b | Schedule puzzles ahead (nice to have) | **Recommended after 7, before 9. Not blocking.** Not started. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
+| 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Item 5's tests are in its PR. |
+| 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
 State of the world:
-- Production and `dev` both have the games schema and the full catalogue. No API route or screen uses it yet, so nothing is visible to users.
+- Production and `dev` both have the games schema and the full catalogue. The `/games` routes exist only in PR #69 until it merges and is released, so nothing is visible to users yet.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- No open pull requests belong to this work.
+- One open pull request belongs to this work: #69 (item 5).
+
+Facts from building item 5 (the games module) that later steps rely on:
+- **11 clues and 11 guesses**, not 10 (changed while building; the three pictures need three steps). Each wrong guess or skip unlocks the next clue, so the last guess is made with every clue visible. `CLUE_COUNT` and `MAX_GUESSES` live in `apps/api/src/games/clues.ts`. Finished players see all clues. The share text and stats distribution have 11 buckets.
+- **Guess requests carry a position**: `POST /games/clue-master/today/guess` takes `{position, gameId}` or `{position, skip: true}`, where `position` is the guess number the client believes it is making. A repeated or stale request gets `409` and changes nothing, so double clicks cannot spend two guesses. The UI must send `position = state.guesses.length + 1` and, on `409`, refetch today's state instead of showing an error.
+- **Response shape** (`PuzzleState` in `apps/api/src/games/types.ts`): `status`, `clues` (only earned ones; `kind: 'text'` with `label` and `value`, or `kind: 'image'` with a `stage` of `cover`, `screenshot-crop` or `screenshot-full`), `guesses`, `totalClues`, `maxGuesses` (so locked placeholders can be drawn), `puzzleNumber`, `nextPuzzleAt`, `signedIn`, and once finished `answer` and `results`. State responses are `private, no-store`.
+- **Who is playing:** signed-in users by session, everyone else by an `httpOnly` `cm_anon` cookie created on their first guess (not on viewing). The guard has a new `@OptionalAuth()` decorator for these routes. Signing in claims the anonymous attempts. The Next proxy forwards the `Set-Cookie` correctly (checked through a real web dev server).
+- **Image clues (item 6):** `buildState` must add a signed `url` to each image clue it returns, and nothing else. The answer's `coverUrl` is the plain IGDB cover and is only sent after the puzzle is finished. The screenshot to use should be seeded by puzzle id.
+- **Search** (`GET /games/search?q=`) ranks exact, then prefix, then word-prefix matches by popularity, then fuzzy matches by similarity; about 20 to 40 ms on the full catalogue. It does not search alternative names, so abbreviations ("gta", "ff7") find nothing. Consider matching `alt_names` if players miss that.
+- **Stats:** the per-puzzle global results are computed on demand (no 60 second cache); add HTTP caching only if they become slow. "Better than X%" is the share of finished players who lost or needed more guesses, and is null for losers and lone players.
+- **Series clue** is skipped when it equals the title (it would give the answer away); fallbacks (title word count, letter count, first letter) keep every ladder complete.
+- **Testing without a UI:** `http-testing/games-manual-test.http`. The e2e suite uses an in-memory repository (`apps/api/test/fake-games-repository.ts`) and `apps/api/test/fixtures.ts`.
 
 Facts from building steps 2 to 4 that later steps rely on:
 - **Importer decisions:** guessable games are IGDB types 0, 8, 9, 10 with at least 10 ratings. Answers are types 0 and 8 only (remasters are guessable but never the answer), with at least 120 ratings, every clue field present and at least 3 screenshots. These constants live in `apps/api/scripts/games-import`.
@@ -66,22 +78,23 @@ Design principles:
 
 ## The game
 
-Ten clues, ten guesses. Clue 1 is shown at the start. Each wrong guess (or "Skip") reveals the next clue. Guess 10 wrong means you lose and the answer is revealed.
+Eleven clues, eleven guesses. Clue 1 is shown at the start. Each wrong guess (or "Skip") reveals the next clue. A wrong 11th guess means you lose and the answer is revealed. (The original plan said ten; the three pictures need three steps. See "Current status".)
 
 | # | Clue | Notes |
 |---|------|-------|
-| 1 | Genres and game modes | e.g. "Role-playing, Adventure, Single player" |
+| 1 | Genres and game modes | e.g. "Role-playing, Adventure · Single player" |
 | 2 | Release year | |
-| 3 | Platforms | |
-| 4 | Developer | |
-| 5 | Publisher | If same as the developer, show franchise/series instead |
-| 6 | Themes and player perspective | e.g. "Fantasy, Open world, Third person" |
-| 7 | Franchise, or an alternative-name hint | Falls back to the number of words in the title |
-| 8 | Summary excerpt | Title (and its words) replaced with `█████` |
+| 3 | Platforms | At most six, then "and N more" |
+| 4 | Developer | At most three |
+| 5 | Publisher | At most two. If the same as the developer, shows the series instead |
+| 6 | Themes and player perspective | e.g. "Fantasy, Open world · Third person" |
+| 7 | Series | Skipped when it equals the title; falls back to the title's word count |
+| 8 | Description excerpt | First three sentences, with the title, subtitle, distinctive title words and alternative names replaced by `█████` |
 | 9 | Blurred cover | Pixelated and blurred on the server |
-| 10 | Partial screenshot, then the full screenshot | See below |
+| 10 | Partial screenshot | Cropped (~30% of the frame, position seeded per puzzle) |
+| 11 | Full screenshot | |
 
-Clue 10 shows a cropped screenshot (~30% of the frame, position seeded per puzzle). If you reach the last guess, the full screenshot replaces it. So the ladder has 11 reveal steps over 10 guesses: the final wrong guess reveals the full screenshot before the answer. The exact order is easy to tune in one file.
+Any text clue whose data is missing falls back to a title-shape clue (word count, letter count, first letter), so the ladder is always complete. The exact order is easy to tune in `apps/api/src/games/clues.ts`.
 
 Rules:
 - A guess must be a game picked from autocomplete (an id, not free text), which avoids typo disputes.
@@ -106,7 +119,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 ### Database (additive SQL migrations in `apps/api/migrations`)
 - `schema_migrations(name, applied_at)`: used by a small runner script.
 - `game(id uuid, source, source_id, name, slug, search_name, release_date, summary, developers[], publishers[], genres[], platforms[], themes[], game_modes[], perspectives[], franchises[], alt_names[], cover_url, screenshot_urls[], popularity, answer_eligible, imported_at)` with `unique(source, source_id)`. It is denormalised on purpose (clues are just reads) and **source-agnostic**: full image URLs and a `source` column instead of IGDB-specific ids.
-- `puzzle(id, mode, puzzle_date, game_id, unique(mode, puzzle_date))`: created lazily on the first request of the day with `INSERT ... ON CONFLICT DO NOTHING`, picking a random eligible game not used in the last 365 days. No cron job is needed and a missed day cannot break the site.
+- `puzzle(id, mode, puzzle_date, game_id, unique(mode, puzzle_date))`: created lazily on the first request of the day with `INSERT ... ON CONFLICT DO NOTHING`, picking a random eligible game not used in the last 365 days. A missed day cannot break the site. Item 7b adds a weekly scheduled job that creates the next 14 days ahead of time; lazy creation stays as the fallback.
 - `attempt(id, puzzle_id, user_id null → "user"(id), anon_id null, status 'playing'|'won'|'lost', guess_count, finished_at)` with a check that exactly one of `user_id`/`anon_id` is set, and unique `(puzzle_id, user_id)` and `(puzzle_id, anon_id)`.
 - `guess(attempt_id, position, game_id null, correct)` for skips (`game_id` null).
 - Extensions: `pg_trgm` and `unaccent` for fuzzy autocomplete. Both are available on Neon and in the CI `postgres:17-alpine` image.
@@ -116,7 +129,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 |-------|---------|
 | `GET /games/search?q=` | Autocomplete: top 8 by name similarity and popularity, returns `{id, name, year}`. Cacheable (`s-maxage`). |
 | `GET /games/clue-master/today` | Puzzle number, clues unlocked so far, past guesses, status. After finishing: the answer and stats. Never contains locked clues. |
-| `POST /games/clue-master/today/guess` | Body `{gameId}` or `{skip: true}`. Transactional (`SELECT ... FOR UPDATE` on the attempt), idempotent against double-clicks, rejects after finishing. |
+| `POST /games/clue-master/today/guess` | Body `{position, gameId}` or `{position, skip: true}`, where `position` is the guess number the client believes it is making. Transactional (`SELECT ... FOR UPDATE` on the attempt); a stale or repeated position, a repeated game, or a guess after finishing is `409`. |
 | `GET /games/clue-master/stats` | Your stats (played, win %, streaks, distribution) plus today's global distribution. |
 | `GET /games/images/:token` | Serves a processed image; see below. |
 
@@ -127,8 +140,8 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 
 ### Stats
 - Personal: played, wins, win %, current and best streak (consecutive puzzle dates with a win), guess distribution, computed on demand.
-- Global per puzzle: distribution of guesses among finished attempts, win rate, player count, cached for 60 seconds. The result card shows "Solved in 4 · better than 63% of players".
-- Share button copies a spoiler-free emoji line: `Clue Master #42  🟥🟥🟥🟩  4/10`.
+- Global per puzzle: distribution of guesses among finished attempts, win rate, player count; computed on demand (no cache yet). The result card shows "Solved in 4 · better than 63% of players".
+- Share button copies a spoiler-free emoji line: `Clue Master #42  🟥🟥🟥🟩  4/11`.
 
 ### Web (`apps/web`)
 - `/games`: hub listing games from a small registry (`src/lib/games.ts`), so future daily games just add an entry. Add a "Games" link to the header and a link from the home page.
@@ -191,7 +204,7 @@ How the plan keeps that option open at almost no cost:
 ## Out of scope for v1 (and how the design leaves room)
 - Archive of past puzzles: `puzzle` is already keyed by date and mode.
 - More modes (screenshot zoom, cover pixel-reveal, higher or lower, etc.): `mode` column and `/games/<slug>` registry.
-- Admin override of a day's answer: possible by inserting a `puzzle` row in advance.
+- Admin override of a day's answer: possible by inserting a `puzzle` row in advance; item 7b makes this a command.
 - Accepting alternative editions or remasters as correct: v1 filters editions and DLC out of the answer pool, and a later `same_as` link can accept them.
 
 ## Work breakdown
@@ -204,13 +217,29 @@ Each item is meant to be one PR. "Needs" lists the items that must be merged (or
 | 2 | `db-migrations`: SQL migration runner and games schema | none | `apps/api/migrations` and `apps/api/scripts/migrate.mjs` (advisory lock, `schema_migrations`). Tables `game` (source-agnostic), `puzzle`, `attempt`, `guess`; extensions `pg_trgm` and `unaccent`. Root `pnpm db:migrate` runs the Better Auth migration first, then this one. |
 | 3 | `db-tooling`: `db:reset` and workflow updates | 2 | Data reset must skip `schema_migrations` and `game`. Switch `staging.yml`, the release job in `release.yml` and `db-migrate.yml` to the root `pnpm db:migrate`. Add a test for the reset skip list. |
 | 4 | `igdb-import`: provider-based catalogue import | 1, 2 | `apps/api/scripts/import-games.mjs` (`pnpm games:import`), a provider interface with `providers/igdb.mjs` first, a normalised record shape, edition and DLC filtering, the answer-eligibility flag (~1,500 games), resumable and rate limited. `games-import.yml` manual workflow, `.env.example` entries, and the two secrets in the `staging` and `production` GitHub environments (the user adds them). |
-| 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Public routes use `@Public()`. |
+| 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Routes use `@OptionalAuth()` (and `@Public()` for search). See "Current status". |
 | 6 | `api-images`: signed processed image endpoint | 5, 1 | HMAC token derived from `BETTER_AUTH_SECRET`, `sharp` cover pixelate and blur, seeded screenshot crop, full screenshot, host allowlist, immutable caching. |
 | 7 | `web-games-ui`: games hub and Clue Master UI | 5 | shadcn `command` and `popover`; `/games` hub and registry; the game screen, result card, stats, share, countdown, sign-in nudge; header "Games" link and a home page link; stories. |
 | 8 | `tests-games`: games tests | 6 | Unit tests, the no-leak e2e contract test, Postgres integration tests (concurrency, claim, stats, search), web helper tests; extend the CI integration job. Write tests alongside items 5 to 7 where practical; this item covers what is left. |
 | 9 | `docs-rollout`: docs, smoke test and rollout | 3, 4, 7, 8 | README (including the "Data and image sources" section recording licence status), project-context, API and web docs, an attribution component, smoke check; import into `dev`, verify on staging, import into production, release. |
 
 Items 2, 4, 5 and 7 can overlap once their dependencies are merged; 1 should happen first because it can change items 4 and 6.
+
+### Scheduling puzzles ahead (item 7b, nice to have)
+
+Added on 2026-12-08 at the owner's suggestion: puzzles should be created by a scheduled job rather than by the first player of the day, and, since scheduled runs are limited, one run can create several days ahead so the job only needs to run weekly.
+
+**Recommendation: do it as a nice to have after item 7 and before launch, not as a step between 5 and 6.** Reasons: it changes nothing a player can see until the UI exists; lazy creation is already race-safe (concurrent first requests create exactly one puzzle, tested), so it is not a correctness problem; and its main benefits (the owner can see or replace tomorrow's answer before it is live, and no player waits for the first-of-the-day insert, which costs a few milliseconds) are small until there are real players. Do it before launch because the preview and override are worth having on day one.
+
+What to build:
+- **Keep lazy creation as the fallback, always.** A failed or delayed job must never leave a day without a puzzle.
+- **One place for the pick.** Move the "pick a random eligible game not used in the last 365 days" insert into a Postgres function (migration `0002`, for example `create_puzzle(mode, date)`), and call it from both `GamesRepository.getOrCreatePuzzle` and the scheduler, so the rules cannot drift between a TypeScript copy and a script copy.
+- **A script and workflow.** `pnpm games:schedule` (in `apps/api/scripts`, `.mjs` like the importer) with `--days 14` (create the missing puzzles from today through the next 14 days), `--list` (show upcoming puzzles with their answers, for the owner only), and `--date YYYY-MM-DD --game <slug or id>` (override a day, refusing if the puzzle already has attempts). A `games-schedule.yml` workflow runs it on a **weekly** `schedule:` and on `workflow_dispatch`.
+- **Weekly, creating two weeks ahead (the owner's suggestion).** Each run leaves at least a week of puzzles beyond the next run, so a late, skipped or failed run is harmless: the buffer covers it, and lazy creation covers anything beyond. It also makes the schedule's limits irrelevant (see below). Run it once at launch so the first two weeks exist immediately. A run that finds everything already created does nothing.
+- **Why GitHub Actions rather than Vercel Cron.** Vercel Hobby cron allows at most one run a day with an unpredictable start (documented precision is ±59 minutes). A weekly job fits within that, so Vercel Cron would now work, but it calls a route on the deployment, which here would be a public API route needing a new `CRON_SECRET` variable. A GitHub schedule needs no new public surface and reuses the `DATABASE_URL_UNPOOLED` secret; its start can also be delayed, which does not matter at this cadence.
+- **Approval.** The `production` GitHub environment requires the owner's approval, so the scheduled run waits for one click a week, which is acceptable and keeps the production gate intact (recommended). If that becomes annoying, use a second environment such as `production-schedule` (main-only, no reviewer, only `DATABASE_URL_UNPOOLED`); it gives that workflow the same database credential, but only the committed script from `main` can run. `staging` has no reviewer, so it can schedule without a click.
+- **Tests:** the function (idempotent, no repeat within 365 days, concurrent calls create one puzzle), the script's `--days`, `--list` and override rules, and that an override cannot replace a puzzle with attempts.
+- **Docs:** README (workflow and commands), API docs, and update "Admin override" in "Out of scope".
 
 ## Spike findings (work breakdown item 1, done 2026-12-03)
 

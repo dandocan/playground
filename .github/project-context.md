@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint and a protected `GET /me`; a global guard requires a valid Better Auth session on every route not marked `@Public()`. Do not assume a domain model beyond users, sessions and the games tables exists. The games schema (`game`, `puzzle`, `attempt`, `guess`) is migrated and tested, but no API routes or screens use it yet; see [the Clue Master plan](../docs/plans/clue-master/plan.md).
+This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint, a protected `GET /me`, and the daily game routes under `/games` (the Clue Master game; see [the plan](../docs/plans/clue-master/plan.md) for its design and status); a global guard requires a valid Better Auth session on every route not marked `@Public()` or `@OptionalAuth()`. Do not assume a domain model beyond users, sessions and the games tables (`game`, `puzzle`, `attempt`, `guess`) exists. The API serves the game routes, but the web app has no game screens yet.
 
 See the [README](../README.md) for setup, environment variables, and root commands.
 
@@ -31,8 +31,9 @@ See the [README](../README.md) for setup, environment variables, and root comman
 | Web app development notes | [`apps/web/docs/README.md`](../apps/web/docs/README.md)       | UI structure, backend requests, and validation |
 | API bootstrap and port    | [`apps/api/src/main.ts`](../apps/api/src/main.ts)             | Creates and starts the Nest application        |
 | API module composition    | [`apps/api/src/app.module.ts`](../apps/api/src/app.module.ts) | Registers controllers and providers            |
-| API session guard         | [`apps/api/src/auth`](../apps/api/src/auth)                   | Global `AuthGuard`, `@Public()`, `@CurrentUser()` and the session lookup |
+| API session guard         | [`apps/api/src/auth`](../apps/api/src/auth)                   | Global `AuthGuard`, `@Public()`, `@OptionalAuth()`, `@CurrentUser()` and the session lookup |
 | API HTTP endpoints        | `apps/api/src/*controller.ts`                                 | Keep transport concerns in controllers         |
+| API daily games           | [`apps/api/src/games`](../apps/api/src/games)                 | Clue Master: routes, service, SQL repository and pure game logic (clues, guess rules, stats). Uses the shared Postgres pool in `src/database`. Routes use `@OptionalAuth()`: signed-in users, or an anonymous `cm_anon` cookie |
 | API SQL migrations        | [`apps/api/migrations`](../apps/api/migrations)               | Numbered files applied by `apps/api/scripts/migrate.mjs`, after the Better Auth migration |
 | Game catalogue import     | [`apps/api/scripts/games-import`](../apps/api/scripts/games-import) | Provider-based importer behind `pnpm games:import` and the **Games import** workflow; it needs Twitch credentials locally and in the GitHub environments, never in Vercel |
 | API behavior              | `apps/api/src/*service.ts`                                    | Put reusable application logic in services     |
