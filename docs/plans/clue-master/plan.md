@@ -27,7 +27,7 @@ Decided with the owner on 2026-12-09: sequential PRs (the next branch starts fro
 
 | PR | Title | Scope | Est. size | Reachable | State |
 |---|---|---|---|---|---|
-| 7.0 | `docs(api): add small-PR guidance to the repository instructions and skills` | Guidance only (instructions, skills, this plan). | ~200 lines | no | **In review** (this PR) |
+| 7.0 | `docs(api): add small-PR guidance to the repository instructions and skills` | Guidance only (instructions, skills, this plan). | ~200 lines | no | **In review: #71** |
 | 7.1 | `chore(web): add Vitest and Testing Library` | Dev dependencies pinned exactly; `vitest.config.ts` (jsdom, `@` alias, `src/**/*.test.{ts,tsx}`); `vitest.setup.ts` (jest-dom, cleanup, jsdom polyfills Radix and cmdk need: `ResizeObserver`, `scrollIntoView`, pointer capture, `matchMedia`); web `test` script runs the Node tests then Vitest; a smoke test on `PasswordInput`; docs. | ~150 | no | Not started |
 | 7.2 | `feat(web): add the command and popover components` | `shadcn add command popover` (adds `cmdk`), stories. Generated files are excluded from the size. | ~80 | no | Not started |
 | 7.3 | `feat(web): add the Clue Master API client and helpers` | `src/lib/games/`: types (a marked mirror of `apps/api/src/games/types.ts`), typed same-origin client (`getToday`, `submitGuess`, `searchGames`, `getStats`; distinct errors for `409` and `503`), share text, countdown, registry. Vitest tests with `fetch` stubbed. | ~350 | no | Not started |
@@ -53,7 +53,7 @@ UI decisions already made (so an implementer need not ask):
 State of the world:
 - Production and `dev` both have the games schema and the full catalogue. The `/games` routes (items 5 and 6) are merged but reach production only with the next release, and nothing in the web app uses them yet, so nothing is visible to users.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- One open pull request belongs to this work: 7.0 (the guidance PR).
+- One open pull request belongs to this work: #71 (7.0, the guidance PR).
 
 Facts from building item 6 (the pictures) that the UI relies on:
 - **Picture clues now carry a `url`**: `{position, kind: 'image', stage, url}`, where `url` is a ready-to-use path such as `/api/games/images/<puzzle id>.cover.<signature>`. Use it as an `<img src>` as it is; do not build the path yourself. Links appear only with the clue the player has earned. Everyone gets the same link for a puzzle and stage.
