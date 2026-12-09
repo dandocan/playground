@@ -13,7 +13,7 @@ _Last updated: 2026-12-07._
 | 3 | `db:reset` and workflow updates | **Done**, folded into PR #62 (reset keeps `schema_migrations` and `game`; all migrate workflows use the root `pnpm db:migrate`). |
 | 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
 | 5 | Games module in the API | **Done** (PR #69). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. |
-| 6 | Signed processed image endpoint | **Built, in review: PR #TBD** (not merged until that PR is). Signed links on picture clues, the blurred cover, the cropped and full screenshots, immutable caching. See "Facts from building item 6". |
+| 6 | Signed processed image endpoint | **Built, in review: PR #70** (not merged until that PR is). Signed links on picture clues, the blurred cover, the cropped and full screenshots, immutable caching. See "Facts from building item 6". |
 | 7 | Games hub and Clue Master UI | **Next after 6 merges.** Not started. Needs only the API as it is documented here and in `apps/api/docs/README.md`. |
 | 7b | Schedule puzzles ahead (nice to have) | **Recommended after 7, before 9. Not blocking.** Not started. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
 | 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Items 5 and 6 have theirs in their PRs. |
@@ -22,7 +22,7 @@ _Last updated: 2026-12-07._
 State of the world:
 - Production and `dev` both have the games schema and the full catalogue. The `/games` routes (item 5) are merged but reach production only with the next release, and nothing in the web app uses them yet, so nothing is visible to users.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- One open pull request belongs to this work: #TBD (item 6). It adds `sharp` to the API's dependencies, which the spike showed works on Vercel.
+- One open pull request belongs to this work: #70 (item 6). It adds `sharp` to the API's dependencies, which the spike showed works on Vercel.
 
 Facts from building item 6 (the pictures) that the UI relies on:
 - **Picture clues now carry a `url`**: `{position, kind: 'image', stage, url}`, where `url` is a ready-to-use path such as `/api/games/images/<puzzle id>.cover.<signature>`. Use it as an `<img src>` as it is; do not build the path yourself. Links appear only with the clue the player has earned. Everyone gets the same link for a puzzle and stage.
