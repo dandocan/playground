@@ -30,3 +30,7 @@ Content-Type: application/json
 
 ### Your stats
 GET {{baseUrl}}/games/clue-master/stats
+
+### Pictures: after 8 wrong guesses the state has a cover clue with a url. Paste its path (the part
+### after /api) here. The REST Client shows the image. Tampering with the end of the link gives 404.
+GET {{baseUrl}}/games/images/PASTE-THE-TOKEN-FROM-THE-URL

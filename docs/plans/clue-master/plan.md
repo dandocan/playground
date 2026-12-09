@@ -12,24 +12,32 @@ _Last updated: 2026-12-07._
 | 2 | Migration runner and games schema | **Done** (PR #62). Applied to `dev` and production. |
 | 3 | `db:reset` and workflow updates | **Done**, folded into PR #62 (reset keeps `schema_migrations` and `game`; all migrate workflows use the root `pnpm db:migrate`). |
 | 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
-| 5 | Games module in the API | **Built, in review: PR #69** (not merged until that PR is). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. Image clues carry only a `stage`; no image URL yet. |
-| 6 | Signed processed image endpoint | **Next after 5 merges.** Not started. It must add a signed `url` to each image clue in `buildState` (`clue-master.service.ts`) and serve the pictures; see "Image clues" below. |
-| 7 | Games hub and Clue Master UI | Not started (needs 5; image URLs need 6). |
+| 5 | Games module in the API | **Done** (PR #69). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. |
+| 6 | Signed processed image endpoint | **Built, in review: PR #70** (not merged until that PR is). Signed links on picture clues, the blurred cover, the cropped and full screenshots, immutable caching. See "Facts from building item 6". |
+| 7 | Games hub and Clue Master UI | **Next after 6 merges.** Not started. Needs only the API as it is documented here and in `apps/api/docs/README.md`. |
 | 7b | Schedule puzzles ahead (nice to have) | **Recommended after 7, before 9. Not blocking.** Not started. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
-| 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Item 5's tests are in its PR. |
+| 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Items 5 and 6 have theirs in their PRs. |
 | 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
 State of the world:
-- Production and `dev` both have the games schema and the full catalogue. The `/games` routes exist only in PR #69 until it merges and is released, so nothing is visible to users yet.
+- Production and `dev` both have the games schema and the full catalogue. The `/games` routes (item 5) are merged but reach production only with the next release, and nothing in the web app uses them yet, so nothing is visible to users.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- One open pull request belongs to this work: #69 (item 5).
+- One open pull request belongs to this work: #70 (item 6). It adds `sharp` to the API's dependencies, which the spike showed works on Vercel.
+
+Facts from building item 6 (the pictures) that the UI relies on:
+- **Picture clues now carry a `url`**: `{position, kind: 'image', stage, url}`, where `url` is a ready-to-use path such as `/api/games/images/<puzzle id>.cover.<signature>`. Use it as an `<img src>` as it is; do not build the path yourself. Links appear only with the clue the player has earned. Everyone gets the same link for a puzzle and stage.
+- **Image properties** (so the UI can reserve space): the cover is 264 px wide with the cover's own aspect ratio (about 3:4); the crop is up to 640 px wide at the screenshot's aspect ratio (about 16:9); the full screenshot is up to 1280 px wide (about 16:9). All are JPEG. Give the `<img>` an `alt` that says what it shows ("Blurred game cover") and never the game's name. A picture can fail with `502` (source unavailable), so handle `onError` with a retry button.
+- **How the pictures are made** and the security properties (HMAC links, host allowlist, no redirects, size and time limits, immutable caching, in-memory cache) are documented in the "Pictures" section of `apps/api/docs/README.md`. Rendering takes 200 to 500 ms the first time; later requests are fast.
+- **Known limitation:** IGDB screenshots can be promotional and show the game's logo, which gives the title away early. Nothing detects it. Review answers before launch (item 7b's `--list` makes that easy), or add a manual exclusion list.
+- **The answer's `coverUrl`** (sent only after the puzzle is finished) is the plain IGDB cover, not a signed link.
+- **Rotating `BETTER_AUTH_SECRET`** invalidates existing picture links; the next state response issues new ones, so the UI should refetch state if an image fails.
 
 Facts from building item 5 (the games module) that later steps rely on:
 - **11 clues and 11 guesses**, not 10 (changed while building; the three pictures need three steps). Each wrong guess or skip unlocks the next clue, so the last guess is made with every clue visible. `CLUE_COUNT` and `MAX_GUESSES` live in `apps/api/src/games/clues.ts`. Finished players see all clues. The share text and stats distribution have 11 buckets.
 - **Guess requests carry a position**: `POST /games/clue-master/today/guess` takes `{position, gameId}` or `{position, skip: true}`, where `position` is the guess number the client believes it is making. A repeated or stale request gets `409` and changes nothing, so double clicks cannot spend two guesses. The UI must send `position = state.guesses.length + 1` and, on `409`, refetch today's state instead of showing an error.
-- **Response shape** (`PuzzleState` in `apps/api/src/games/types.ts`): `status`, `clues` (only earned ones; `kind: 'text'` with `label` and `value`, or `kind: 'image'` with a `stage` of `cover`, `screenshot-crop` or `screenshot-full`), `guesses`, `totalClues`, `maxGuesses` (so locked placeholders can be drawn), `puzzleNumber`, `nextPuzzleAt`, `signedIn`, and once finished `answer` and `results`. State responses are `private, no-store`.
+- **Response shape** (`PuzzleState` in `apps/api/src/games/types.ts`): `status`, `clues` (only earned ones; `kind: 'text'` with `label` and `value`, or `kind: 'image'` with a `stage` of `cover`, `screenshot-crop` or `screenshot-full` and a signed `url`), `guesses`, `totalClues`, `maxGuesses` (so locked placeholders can be drawn), `puzzleNumber`, `nextPuzzleAt`, `signedIn`, and once finished `answer` and `results`. State responses are `private, no-store`.
 - **Who is playing:** signed-in users by session, everyone else by an `httpOnly` `cm_anon` cookie created on their first guess (not on viewing). The guard has a new `@OptionalAuth()` decorator for these routes. Signing in claims the anonymous attempts. The Next proxy forwards the `Set-Cookie` correctly (checked through a real web dev server).
-- **Image clues (item 6):** `buildState` must add a signed `url` to each image clue it returns, and nothing else. The answer's `coverUrl` is the plain IGDB cover and is only sent after the puzzle is finished. The screenshot to use should be seeded by puzzle id.
+- **Image clues (item 6, done):** see "Facts from building item 6". The answer's `coverUrl` is the plain IGDB cover and is only sent after the puzzle is finished.
 - **Search** (`GET /games/search?q=`) ranks exact, then prefix, then word-prefix matches by popularity, then fuzzy matches by similarity; about 20 to 40 ms on the full catalogue. It does not search alternative names, so abbreviations ("gta", "ff7") find nothing. Consider matching `alt_names` if players miss that.
 - **Stats:** the per-puzzle global results are computed on demand (no 60 second cache); add HTTP caching only if they become slow. "Better than X%" is the share of finished players who lost or needed more guesses, and is null for losers and lone players.
 - **Series clue** is skipped when it equals the title (it would give the answer away); fallbacks (title word count, letter count, first letter) keep every ladder complete.
@@ -135,7 +143,7 @@ Browser ──/api/games/clue-master/*──► Next proxy ──► Nest GamesM
 
 ### Images
 - State responses include image URLs only for unlocked stages: `/api/games/images/{puzzleId}.{stage}.{hmac}`. The HMAC key is derived from `BETTER_AUTH_SECRET` (no new secret to manage).
-- The endpoint verifies the HMAC, fetches the original from the stored image URL (host allowlist, so it can only reach the configured image CDNs), processes it with `sharp` (cover: downscale to ~24px, upscale and blur, which cannot be deconvolved like a plain gaussian blur; screenshot: seeded crop), and responds with `Cache-Control: public, s-maxage=31536000, immutable`. All players share one processed copy per puzzle and stage.
+- The endpoint verifies the HMAC, fetches the original from the stored image URL (host allowlist, so it can only reach the configured image CDNs), processes it with `sharp` (cover: shrunk to 12 px wide, enlarged and blurred, which cannot be deconvolved like a plain gaussian blur; screenshot: a seeded crop of about 30% of the frame, chosen for detail among six seeded candidates), and responds with `Cache-Control: public, s-maxage=31536000, immutable`. All players share one processed copy per puzzle and stage. Built in item 6.
 - **Risk to check first (done, see "Spike findings"):** `sharp` runs in the deployed Nest service on Vercel, so the image route stays in the API.
 
 ### Stats

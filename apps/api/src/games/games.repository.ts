@@ -99,6 +99,20 @@ export class GamesRepository {
       : null;
   }
 
+  // Pictures for the puzzle's game, looked up by puzzle id for the image route.
+  async getPuzzleImages(
+    puzzleId: string,
+  ): Promise<{ coverUrl: string | null; screenshotUrls: string[] } | null> {
+    const { rows } = await this.pool.query(
+      `select g.cover_url, g.screenshot_urls from puzzle p join game g on g.id = p.game_id
+       where p.id = $1`,
+      [puzzleId],
+    );
+    return rows[0]
+      ? { coverUrl: rows[0].cover_url, screenshotUrls: rows[0].screenshot_urls }
+      : null;
+  }
+
   async getAttempt(puzzleId: string, player: Player): Promise<AttemptRow | null> {
     const who = identity(player);
     if (!who) return null;

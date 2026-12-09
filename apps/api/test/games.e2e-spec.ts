@@ -1,11 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import sharp from 'sharp';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { AuthService } from './../src/auth/auth.service.js';
 import { MAX_GUESSES } from './../src/games/clues.js';
 import { GamesRepository } from './../src/games/games.repository.js';
+import { ImageFetcher } from './../src/games/images/image-fetcher.js';
 import { answerGame, otherGameId } from './fixtures.js';
 import { FakeGamesRepository, knownGames } from './fake-games-repository.js';
 
@@ -29,14 +31,22 @@ const fakeAuth = {
 describe('Clue Master (e2e)', () => {
   let app: INestApplication<App>;
   let games: FakeGamesRepository;
+  const fetchImage = vi.fn<(url: string) => Promise<Buffer>>();
 
   beforeEach(async () => {
     games = new FakeGamesRepository();
+    fetchImage.mockReset().mockResolvedValue(
+      await sharp({ create: { width: 1920, height: 1080, channels: 3, background: '#335577' } })
+        .jpeg()
+        .toBuffer(),
+    );
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AuthService)
       .useValue(fakeAuth)
       .overrideProvider(GamesRepository)
       .useValue(games)
+      .overrideProvider(ImageFetcher)
+      .useValue({ fetch: fetchImage })
       .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -202,6 +212,10 @@ describe('Clue Master (e2e)', () => {
       { text: '"stage":"cover"', unlockedAt: 8 },
       { text: '"stage":"screenshot-crop"', unlockedAt: 9 },
       { text: '"stage":"screenshot-full"', unlockedAt: 10 },
+      // The signed picture links appear with their clues, and not a wrong guess earlier.
+      { text: '.cover.', unlockedAt: 8 },
+      { text: '.screenshot-crop.', unlockedAt: 9 },
+      { text: '.screenshot-full.', unlockedAt: 10 },
     ];
 
     it('for every number of wrong guesses', async () => {
@@ -223,6 +237,95 @@ describe('Clue Master (e2e)', () => {
           await guess({ position: wrong + 1, skip: true }, anonCookie).expect(200);
         }
       }
+    });
+  });
+
+  describe('pictures', () => {
+    const skipTo = async (wrong: number) => {
+      for (let position = 1; position <= wrong; position++) {
+        await guess({ position, skip: true }, anonCookie).expect(200);
+      }
+    };
+    const imageClues = (body: { clues: Array<{ kind: string; stage?: string; url?: string }> }) =>
+      body.clues.filter((clue) => clue.kind === 'image');
+    // The browser reaches the API through the web app's /api proxy, which strips the prefix.
+    const apiPath = (url: string) => url.replace(/^\/api/, '');
+
+    it('gives each picture clue a signed link once it is unlocked, and not before', async () => {
+      await skipTo(7);
+      expect(imageClues((await today(anonCookie)).body)).toHaveLength(0);
+
+      await guess({ position: 8, skip: true }, anonCookie).expect(200);
+      const [cover] = imageClues((await today(anonCookie)).body);
+      expect(cover).toMatchObject({ stage: 'cover' });
+      expect(cover.url).toMatch(/^\/api\/games\/images\/[0-9a-f-]{36}\.cover\.[A-Za-z0-9_-]{43}$/);
+
+      await guess({ position: 9, skip: true }, anonCookie).expect(200);
+      await guess({ position: 10, skip: true }, anonCookie).expect(200);
+      const stages = imageClues((await today(anonCookie)).body).map((clue) => clue.stage);
+      expect(stages).toEqual(['cover', 'screenshot-crop', 'screenshot-full']);
+    });
+
+    it('serves the picture to anyone with the link, as a JPEG that may be cached for good', async () => {
+      await skipTo(10);
+      const [cover, crop, full] = imageClues((await today(anonCookie)).body);
+
+      for (const clue of [cover, crop, full]) {
+        const response = await request(app.getHttpServer())
+          .get(apiPath(clue.url as string))
+          .expect(200);
+
+        expect(response.headers['content-type']).toBe('image/jpeg');
+        expect(response.headers['cache-control']).toContain('immutable');
+        expect(response.headers['cache-control']).toContain('public');
+        expect(response.headers['x-content-type-options']).toBe('nosniff');
+        expect(response.headers['set-cookie']).toBeUndefined();
+        expect(Buffer.from(response.body).subarray(0, 2).toString('hex')).toBe('ffd8');
+      }
+    });
+
+    it('prepares the cover from the stored cover picture', async () => {
+      await skipTo(8);
+      const [cover] = imageClues((await today(anonCookie)).body);
+
+      await request(app.getHttpServer()).get(apiPath(cover.url as string)).expect(200);
+
+      expect(fetchImage).toHaveBeenCalledWith(answerGame.coverUrl);
+    });
+
+    it('answers a forged link with 404 and no long-lived caching', async () => {
+      await skipTo(8);
+      const [cover] = imageClues((await today(anonCookie)).body);
+      const forged = `${apiPath(cover.url as string).slice(0, -3)}AAA`;
+
+      const response = await request(app.getHttpServer()).get(forged).expect(404);
+
+      expect(response.headers['cache-control'] ?? '').not.toContain('immutable');
+      expect(fetchImage).not.toHaveBeenCalled();
+    });
+
+    it('does not let one picture link be turned into the link for a later one', async () => {
+      await skipTo(8);
+      const [cover] = imageClues((await today(anonCookie)).body);
+      const stolen = apiPath(cover.url as string).replace('.cover.', '.screenshot-full.');
+
+      await request(app.getHttpServer()).get(stolen).expect(404);
+      await request(app.getHttpServer())
+        .get(`/games/images/${answerGame.id}.screenshot-full.${'A'.repeat(43)}`)
+        .expect(404);
+      expect(fetchImage).not.toHaveBeenCalled();
+    });
+
+    it('answers 502 without caching it when the source picture cannot be fetched', async () => {
+      await skipTo(8);
+      const [cover] = imageClues((await today(anonCookie)).body);
+      fetchImage.mockRejectedValueOnce(new Error('network down'));
+
+      const failed = await request(app.getHttpServer()).get(apiPath(cover.url as string)).expect(502);
+      expect(failed.headers['cache-control'] ?? '').not.toContain('immutable');
+      expect(JSON.stringify(failed.body)).not.toContain('network down');
+
+      await request(app.getHttpServer()).get(apiPath(cover.url as string)).expect(200);
     });
   });
 

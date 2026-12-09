@@ -75,6 +75,14 @@ export class FakeGamesRepository {
     return Promise.resolve({ status: 'recorded' });
   }
 
+  getPuzzleImages(puzzleId: string) {
+    return Promise.resolve(
+      puzzleId === puzzle.id
+        ? { coverUrl: answerGame.coverUrl, screenshotUrls: answerGame.screenshotUrls }
+        : null,
+    );
+  }
+
   getOutcomeCounts(): Promise<OutcomeCount[]> {
     const counts = new Map<string, OutcomeCount>();
     for (const attempt of this.attempts.values()) {

@@ -17,6 +17,10 @@ export type TextClue = {
 export type ImageClue = { position: number; kind: 'image'; stage: ImageStage };
 export type Clue = TextClue | ImageClue;
 
+// What a player receives for an image clue: the stage plus a signed, ready-to-use path.
+export type ImageClueView = ImageClue & { url: string };
+export type ClueView = TextClue | ImageClueView;
+
 // A game as stored in the catalogue (the columns the puzzle needs).
 export type GameRow = {
   id: string;
@@ -116,7 +120,7 @@ export type PuzzleState = {
   totalClues: number;
   status: GuessStatus;
   // Only the clues the player has earned. Locked clues never appear here.
-  clues: Clue[];
+  clues: ClueView[];
   guesses: GuessView[];
   signedIn: boolean;
   // Present once the puzzle is finished.
