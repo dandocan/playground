@@ -3,6 +3,7 @@ import { answerGame, otherGameId, puzzle } from '../../test/fixtures.js';
 import { buildState, ClueMasterService } from './clue-master.service.js';
 import { MAX_GUESSES } from './clues.js';
 import type { GamesRepository } from './games.repository.js';
+import type { ImageSigner } from './images/image-token.js';
 import type { AttemptRow, Player } from './types.js';
 
 const now = new Date('2026-12-10T12:00:00Z');
@@ -37,8 +38,10 @@ const attempt = (
   ],
 });
 
+const imageUrl = (stage: string) => `/api/games/images/test-token.${stage}`;
+
 const state = (attemptRow: AttemptRow | null) =>
-  buildState({ puzzle, attempt: attemptRow, signedIn: false, now, results: null });
+  buildState({ puzzle, attempt: attemptRow, signedIn: false, now, results: null, imageUrl });
 
 describe('buildState', () => {
   beforeEach(() => {
@@ -68,6 +71,35 @@ describe('buildState', () => {
   it('unlocks one more clue per wrong guess, skips included', () => {
     expect(state(attempt('playing', 3)).clues).toHaveLength(4);
     expect(state(attempt('playing', 10)).clues).toHaveLength(11);
+  });
+
+  it('signs a picture link only for picture clues the player has earned', () => {
+    const sign = vi.fn(imageUrl);
+    const build = (wrong: number) =>
+      buildState({
+        puzzle,
+        attempt: attempt('playing', wrong),
+        signedIn: false,
+        now,
+        results: null,
+        imageUrl: sign,
+      });
+
+    build(7);
+    expect(sign).not.toHaveBeenCalled();
+
+    const result = build(9);
+    expect(sign.mock.calls.map(([stage]) => stage)).toEqual(['cover', 'screenshot-crop']);
+    expect(result.clues.filter((clue) => clue.kind === 'image')).toMatchObject([
+      { stage: 'cover', url: '/api/games/images/test-token.cover' },
+      { stage: 'screenshot-crop', url: '/api/games/images/test-token.screenshot-crop' },
+    ]);
+  });
+
+  it('gives text clues no link', () => {
+    const clues = state(attempt('playing', 3)).clues;
+
+    expect(clues.every((clue) => clue.kind === 'text' && !('url' in clue))).toBe(true);
   });
 
   it('lists the guesses with names and years, and skips as empty entries', () => {
@@ -113,8 +145,8 @@ describe('buildState', () => {
 
   it('only includes results for a finished puzzle', () => {
     const results = { players: 2, wins: 1, losses: 1, distribution: [], betterThan: 50 };
-    const playing = buildState({ puzzle, attempt: attempt('playing', 1), signedIn: true, now, results });
-    const won = buildState({ puzzle, attempt: attempt('won', 0, true), signedIn: true, now, results });
+    const playing = buildState({ puzzle, attempt: attempt('playing', 1), signedIn: true, now, results, imageUrl });
+    const won = buildState({ puzzle, attempt: attempt('won', 0, true), signedIn: true, now, results, imageUrl });
 
     expect(playing.results).toBeNull();
     expect(won.results).toEqual(results);
@@ -135,7 +167,10 @@ describe('ClueMasterService', () => {
     claimAnonymous: vi.fn<GamesRepository['claimAnonymous']>(),
     searchGames: vi.fn<GamesRepository['searchGames']>(),
   };
-  const service = new ClueMasterService(repository as unknown as GamesRepository);
+  const service = new ClueMasterService(
+    repository as unknown as GamesRepository,
+    { url: imageUrl } as unknown as ImageSigner,
+  );
 
   beforeEach(() => {
     vi.useFakeTimers();

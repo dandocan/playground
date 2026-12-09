@@ -74,6 +74,18 @@ describe.skipIf(!databaseUrl)('GamesRepository', () => {
       expect(rows[0].n).toBe(1);
     });
 
+    it("returns the pictures of the puzzle's game by puzzle id", async () => {
+      const puzzle = await repo.getOrCreatePuzzle(MODE, day(0));
+      const pictures = await repo.getPuzzleImages(puzzle?.id as string);
+
+      expect(pictures).toEqual({
+        coverUrl: puzzle?.game.coverUrl,
+        screenshotUrls: puzzle?.game.screenshotUrls,
+      });
+      expect(pictures?.screenshotUrls.length).toBeGreaterThanOrEqual(3);
+      expect(await repo.getPuzzleImages(crypto.randomUUID())).toBeNull();
+    });
+
     it('returns the game with every clue field', async () => {
       const puzzle = await repo.getOrCreatePuzzle(MODE, day(0));
 

@@ -12,6 +12,7 @@ import {
   revealedClues,
 } from './clues.js';
 import { GamesRepository, type SearchHit } from './games.repository.js';
+import { ImageSigner } from './images/image-token.js';
 import {
   nextPuzzleAt,
   puzzleNumber,
@@ -20,7 +21,10 @@ import {
 import { computePlayerStats, computePuzzleResults } from './stats.js';
 import type {
   AttemptRow,
+  Clue,
+  ClueView,
   GuessInput,
+  ImageStage,
   Player,
   PlayerStats,
   PuzzleResults,
@@ -34,22 +38,26 @@ const year = (date: string | null) => (date ? Number(date.slice(0, 4)) : null);
 
 // Turns the stored puzzle and attempt into what a player may see. This is the only place a
 // response is assembled, so it is where "never send the answer or a locked clue" is enforced.
+// `imageUrl` signs the path of a picture; it is only called for clues the player has earned.
 export function buildState({
   puzzle,
   attempt,
   signedIn,
   now,
   results,
+  imageUrl,
 }: {
   puzzle: PuzzleRow;
   attempt: AttemptRow | null;
   signedIn: boolean;
   now: Date;
   results: PuzzleResults | null;
+  imageUrl: (stage: ImageStage) => string;
 }): PuzzleState {
   const status = attempt?.status ?? 'playing';
   const finished = status !== 'playing';
   const game = puzzle.game;
+  const earned: Clue[] = revealedClues(buildClues(game), status, attempt?.guessCount ?? 0);
 
   return {
     mode: MODE,
@@ -59,7 +67,10 @@ export function buildState({
     maxGuesses: MAX_GUESSES,
     totalClues: CLUE_COUNT,
     status,
-    clues: revealedClues(buildClues(game), status, attempt?.guessCount ?? 0),
+    clues: earned.map(
+      (clue): ClueView =>
+        clue.kind === 'image' ? { ...clue, url: imageUrl(clue.stage) } : clue,
+    ),
     guesses: (attempt?.guesses ?? []).map((guess) => ({
       position: guess.position,
       gameId: guess.gameId,
@@ -83,7 +94,10 @@ export function buildState({
 @Injectable()
 export class ClueMasterService {
   // Explicit @Inject: `vercel dev` does not emit decorator metadata.
-  constructor(@Inject(GamesRepository) private readonly games: GamesRepository) {}
+  constructor(
+    @Inject(GamesRepository) private readonly games: GamesRepository,
+    @Inject(ImageSigner) private readonly signer: ImageSigner,
+  ) {}
 
   private async todaysPuzzle(now: Date): Promise<PuzzleRow> {
     const puzzle = await this.games.getOrCreatePuzzle(MODE, toDateString(now));
@@ -116,6 +130,7 @@ export class ClueMasterService {
       signedIn: player.kind === 'user',
       now,
       results: await this.resultsFor(puzzle, attempt),
+      imageUrl: (stage) => this.signer.url(puzzle.id, stage),
     });
   }
 
