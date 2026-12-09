@@ -22,5 +22,6 @@ Example titles:
 - Draft a clear, concise title and description that help reviewers understand what changed and why.
 - Report tests and checks precisely. Distinguish automated checks that were run from manual verification, planned checks, or checks not run.
 - Mention breaking changes, configuration or migration requirements, risks, and follow-up work when relevant. Omit sections that add no information.
+- For a pull request that is part of a series, begin the description with its position ("Part 3 of 8: <series name>") and end it with **Not in this PR** (what is deliberately left for later) and **Next** (the following slice). Add one line with the size (files and hand-written lines changed, excluding the lockfile and generated files). If the PR is over the size target, say why and that the owner accepted it.
 - Do not invent motivation, behavior, test results, issue links, or compatibility claims. Flag missing context rather than filling gaps with assumptions.
 - Unless asked to edit a remote PR, return the proposed title and Markdown body without publishing it.
