@@ -58,8 +58,8 @@ describe("useGameSearch", () => {
     act(() => result.current.setQuery("half"));
     await pause();
     act(() => result.current.setQuery("half-life"));
-    expect(signals[0].aborted).toBe(true);
     await pause();
+    expect(signals[0].aborted).toBe(true);
 
     await act(async () => resolvers[1]([hit("Half-Life")]));
     await act(async () => resolvers[0]([hit("Half-Dead")]));
