@@ -27,7 +27,9 @@ Outside Vercel, `API_URL` can override the default `http://localhost:3001` at ru
 ## UI Changes
 
 - Keep route-specific UI with its App Router route. Extract shared components only when there is actual reuse or a clear ownership boundary.
-- Use the shadcn/ui components in `src/components/ui` for shared primitives (buttons, forms, dialogs, and so on). Add new ones with `pnpm --filter web exec shadcn add <component>` and keep generated files in that folder; avoid editing them unless the change is intended for the whole library.
+- Use the shadcn/ui components in `src/components/ui` for shared primitives (buttons, forms, dialogs, and so on).
+- Add new ones with `pnpm --filter web exec shadcn add <component>` and keep generated files in that folder; avoid editing them unless the change is intended for the whole library.
+- **Check what the CLI wants to overwrite first** (`shadcn add <component> --dry-run`): with the current registry it rewrites existing components (button, input, textarea, dialog) and swaps the `cn` import from `@/lib/utils` for a `cn` npm package. Do not accept that in an unrelated PR: generate with `--overwrite`, restore the existing files with `git checkout`, repoint the new files' `import { cn } from "cn"` to `@/lib/utils`, and keep only the genuinely new dependencies. `command` (with `input-group`) and `popover` were added this way; `command` brings in `cmdk`. Moving the whole library to the new style would be its own PR.
 - Theme colors come from the CSS variables in `src/app/globals.css`. Dark mode follows `prefers-color-scheme` through the `dark` variant; do not add a theme provider or `.dark` class.
 - Components are Server Components by default. Add a client boundary only for browser-only behavior or React state and event handling.
 - Use the existing CSS Modules and global stylesheet conventions for page-specific styles; prefer Tailwind utilities with `cn` for shared components.
