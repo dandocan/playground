@@ -55,6 +55,8 @@ Daily games (starting with Clue Master) talk to the API's `/games` routes. The p
 - `src/lib/games/api.ts` is the only place that calls `/api/games/*`: `getToday`, `submitGuess`, `searchGames` and `getStats`. They return typed data or throw a `GamesApiError` whose `kind` says what happened: `conflict` (409, the state is out of date: refetch it quietly), `unavailable` (503, no puzzle today), `bad-request`, `server`, `network` and `invalid-response` (a 200 with a body of the wrong shape). Cancelled requests rethrow the browser's `AbortError`; test for it with `isAbortError` and do not show it. Messages are fixed text, never the server's.
 - `src/lib/games/types.ts` mirrors `apps/api/src/games/types.ts` by hand, because the apps share no package. Change both together.
 - Submit `position` as the number of the guess being made (guesses so far plus one). Searches shorter than two characters return `[]` without a request.
+- `share.ts` builds the spoiler-free share text (squares and score only, `null` while playing), `countdown.ts` the time to the next puzzle (`timeLeft`, `formatCountdown`), and `registry.ts` the list of games the hub shows (add a game by adding an entry).
+- `fixtures.ts` holds test data in the API's shape for tests and stories only.
 
 ## Validation
 
