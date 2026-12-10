@@ -57,6 +57,7 @@ Daily games (starting with Clue Master) talk to the API's `/games` routes. The p
 - Submit `position` as the number of the guess being made (guesses so far plus one). Searches shorter than two characters return `[]` without a request.
 - `share.ts` builds the spoiler-free share text (squares and score only, `null` while playing), `countdown.ts` the time to the next puzzle (`timeLeft`, `formatCountdown`), and `registry.ts` the list of games the hub shows (add a game by adding an entry).
 - `fixtures.ts` holds test data in the API's shape for tests and stories only.
+- Game components live in `src/components/games/` and are presentational: they take data and callbacks as props, so stories and tests need no network. `ClueList` shows the earned clues (newest highlighted while playing, one "N more clues to unlock" row for the rest), `ClueProgress` the guesses left, and `ImageClue` a picture clue with a skeleton, a retry button and an `alt` that describes the stage but never names the game. Use the signed `url` from the API as it is; `onGiveUp` fires when a picture fails again after a retry, so the page can refetch fresh links.
 
 ## Validation
 
