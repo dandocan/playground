@@ -7,6 +7,7 @@
 - Keep pull requests small; see "Pull request size" below.
 - Add or update tests for behavior changes. Use Vitest for the API; in the web app use Vitest with Testing Library for logic and components (co-located `*.test.ts(x)`) and Node's test runner for scripts, the proxy and configuration (`apps/web/test`). Keep tests focused on observable behavior.
 - Run the narrowest relevant check after editing, then broader checks when the change crosses app boundaries. Root commands include `pnpm lint`, `pnpm test`, and `pnpm build`.
+- In the web app, make client-side HTTP requests with TanStack Query (`@tanstack/react-query`), not ad hoc `fetch` in components or effects: a plain fetcher in `src/lib/<feature>/api.ts`, keys and `queryOptions` in `queries.ts`, and hooks that use them. The app's query client and provider are `src/lib/query-client.ts` and `src/components/query-provider.tsx`. Server-side code and the Better Auth client are not affected.
 - Use pnpm for dependency and workspace commands. When dependencies change, update the root lockfile and verify with `pnpm install --frozen-lockfile` when appropriate.
 - Preserve unrelated user changes. Do not commit unless explicitly asked.
 
