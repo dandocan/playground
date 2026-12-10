@@ -59,4 +59,10 @@ pnpm --filter web run build-storybook
 
 To browse components locally, run `pnpm --filter web storybook` and open http://localhost:6006.
 
-The current test suite uses Node's built-in test runner to verify runtime proxy behavior against a local HTTP server, the Vercel service configuration, and the `cn` helper. Add tests alongside the existing files in `test/` and use the built-in `node:test` and `node:assert` APIs unless the project adopts another runner.
+The web app has two test runners, and `pnpm --filter web test` runs both, Node's first:
+
+- **Node's built-in runner** (`test/*.test.mjs`, `node:test` and `node:assert`) verifies runtime proxy behavior against a local HTTP server, the Vercel service configuration, environment loading, the protected-route check and the `cn` helper. Add tests there for things that are not React.
+- **Vitest with Testing Library** tests logic and components. Put a test next to the code it covers as `*.test.ts` or `*.test.tsx`. Import `describe`, `it`, `expect` and `vi` from `vitest` (globals are off), query the DOM the way a user does (`screen.getByRole`, `userEvent`) and assert on what is visible. `@` imports work. `pnpm --filter web test:watch` reruns on change.
+- `vitest.setup.ts` registers the jest-dom matchers, cleans up after each test and stands in for browser APIs jsdom lacks (`ResizeObserver`, `matchMedia`, `scrollIntoView`, pointer capture), which Radix and cmdk call. If a new component fails with "x is not a function", add the missing stub there. A test that opens a Radix `Select` (`src/components/ui/radix-jsdom.test.tsx`) fails without the pointer-capture and `scrollIntoView` ones, so it doubles as a check on the setup. jsdom does no layout, so positioning and visual checks need Storybook or a browser.
+
+Presentational components should take their data and callbacks as props, so stories and tests need no network.

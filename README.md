@@ -41,7 +41,7 @@ Run these from the repository root:
 | `pnpm build` | Build both apps |
 | `pnpm start` | Start both production servers after building |
 | `pnpm lint` | Lint both apps |
-| `pnpm test` | Run backend unit tests and frontend proxy and deployment configuration tests |
+| `pnpm test` | Run backend unit tests, then frontend tests (Node runner for the proxy and configuration, Vitest for logic and components) |
 | `pnpm test:e2e` | Run backend HTTP integration tests |
 | `pnpm test:integration` | Run the web/API session test; needs `TEST_DATABASE_URL` (see the API docs), skipped otherwise |
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
