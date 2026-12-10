@@ -48,6 +48,14 @@ Better Auth runs inside the web app and stores users and sessions in Neon Postgr
 - Apply schema changes with `pnpm db:migrate`; it runs against `DATABASE_URL_UNPOOLED`. The runtime uses the pooled `DATABASE_URL`. To wipe a development database, use `pnpm db:reset`; see "Migrating and resetting the database" in the [repository README](../../../README.md).
 - Email (verification and password reset) goes through Resend. Without `RESEND_API_KEY` in development, the email and its link are logged by the dev server instead.
 
+## Games
+
+Daily games (starting with Clue Master) talk to the API's `/games` routes. The plan is in [`docs/plans/clue-master/plan.md`](../../../docs/plans/clue-master/plan.md); the routes are in the [API guide](../../api/docs/README.md).
+
+- `src/lib/games/api.ts` is the only place that calls `/api/games/*`: `getToday`, `submitGuess`, `searchGames` and `getStats`. They return typed data or throw a `GamesApiError` whose `kind` says what happened: `conflict` (409, the state is out of date: refetch it quietly), `unavailable` (503, no puzzle today), `bad-request`, `server`, `network` and `invalid-response` (a 200 with a body of the wrong shape). Cancelled requests rethrow the browser's `AbortError`; test for it with `isAbortError` and do not show it. Messages are fixed text, never the server's.
+- `src/lib/games/types.ts` mirrors `apps/api/src/games/types.ts` by hand, because the apps share no package. Change both together.
+- Submit `position` as the number of the guess being made (guesses so far plus one). Searches shorter than two characters return `[]` without a request.
+
 ## Validation
 
 Run these from the repository root:
