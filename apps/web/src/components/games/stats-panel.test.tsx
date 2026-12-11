@@ -30,14 +30,17 @@ describe("StatsPanel", () => {
 });
 
 describe("SignInNudge", () => {
-  it("tells a guest their record is only in this browser and links to signing in or up", () => {
+  it("tells a guest their record is only in this browser and links to signing in or up that bring them back here", () => {
     render(<SignInNudge />);
 
     expect(screen.getByText(/saved in this browser only/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?next=%2Fgames%2Fclue-master",
+    );
     expect(screen.getByRole("link", { name: "create an account" })).toHaveAttribute(
       "href",
-      "/sign-up",
+      "/sign-up?next=%2Fgames%2Fclue-master",
     );
   });
 });

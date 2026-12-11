@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   AuthCard,
@@ -11,8 +12,11 @@ import { SocialButtons } from "@/components/auth/social-buttons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
+import { safeNextPath, withNext } from "@/lib/auth-redirect";
 
 export function SignUpForm() {
+  // Where to go once the account is verified (the verification email links there).
+  const next = safeNextPath(useSearchParams().get("next"));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -27,7 +31,7 @@ export function SignUpForm() {
       name: String(form.get("name")),
       email,
       password: String(form.get("password")),
-      callbackURL: "/account",
+      callbackURL: next,
     });
     setPending(false);
     if (error) {
@@ -41,7 +45,7 @@ export function SignUpForm() {
     return (
       <AuthCard
         title="Check your email"
-        footer={<Link href="/sign-in">Back to sign in</Link>}
+        footer={<Link href={withNext("/sign-in", next)}>Back to sign in</Link>}
       >
         <AuthMessage>
           We sent a verification link to {sentTo}. Open it to finish creating
@@ -57,11 +61,12 @@ export function SignUpForm() {
       description="Sign up with your email or a social account."
       footer={
         <>
-          Already have an account? <Link href="/sign-in">Sign in</Link>
+          Already have an account?{" "}
+          <Link href={withNext("/sign-in", next)}>Sign in</Link>
         </>
       }
     >
-      <SocialButtons />
+      <SocialButtons callbackURL={next} />
       <Separator />
       <form onSubmit={onSubmit} className="grid gap-4">
         {error && <AuthMessage variant="destructive">{error}</AuthMessage>}
