@@ -1,5 +1,11 @@
 import pg from 'pg';
-import { ScheduleError, dateRange, ensurePuzzles, listUpcoming } from '../scripts/games-schedule/lib.mjs';
+import {
+  ScheduleError,
+  dateRange,
+  ensurePuzzles,
+  listUpcoming,
+  overridePuzzle,
+} from '../scripts/games-schedule/lib.mjs';
 
 // Needs the games schema (`pnpm db:migrate`). Skipped unless TEST_DATABASE_URL is set; see
 // apps/api/docs/README.md. Like create-puzzle.integration-spec.ts, it works on private copies of
@@ -15,6 +21,7 @@ const day = (offset: number) =>
 describe.skipIf(!databaseUrl)('games:schedule', () => {
   let client: pg.Client;
   let games: { id: string; name: string }[];
+  let ineligibleId: string;
 
   const puzzleFor = async (date: string) =>
     (
@@ -54,6 +61,11 @@ describe.skipIf(!databaseUrl)('games:schedule', () => {
     for (const table of ['game', 'puzzle', 'attempt']) {
       await client.query(`create table ${SCHEMA}.${table} (like public.${table} including all)`);
     }
+    // LIKE copies no foreign keys, and the one from attempt to puzzle is what holds a player off a
+    // puzzle that is being changed (see overridePuzzle).
+    await client.query(
+      `alter table ${SCHEMA}.attempt add foreign key (puzzle_id) references ${SCHEMA}.puzzle (id) on delete cascade`,
+    );
   });
   beforeEach(async () => {
     await client.query('delete from attempt');
@@ -69,10 +81,12 @@ describe.skipIf(!databaseUrl)('games:schedule', () => {
       );
       games.push({ id: rows[0].id, name });
     }
-    await client.query(
-      `insert into game (source, source_id, name, slug, search_name, answer_eligible)
-       values ('test', 'dlc', 'Some DLC', 'some-dlc', 'some dlc', false)`,
-    );
+    ineligibleId = (
+      await client.query(
+        `insert into game (source, source_id, name, slug, search_name, answer_eligible)
+         values ('test', 'dlc', 'Some DLC', 'some-dlc', 'some dlc', false) returning id`,
+      )
+    ).rows[0].id;
   });
   afterAll(async () => {
     await client.query(`drop schema ${SCHEMA} cascade`);
@@ -130,6 +144,101 @@ describe.skipIf(!databaseUrl)('games:schedule', () => {
         [day(0), 'Gamma Quest', 2],
         [day(2), 'Alpha Quest', 0],
       ]);
+    });
+  });
+
+  describe('overriding a day', () => {
+    it('creates the puzzle of a day that has none, and replaces one that has attempts of nobody', async () => {
+      expect(await overridePuzzle(client, MODE, day(3), 'Alpha Quest', TODAY)).toEqual({
+        date: day(3),
+        name: 'Alpha Quest',
+        previous: null,
+      });
+
+      const replaced = await overridePuzzle(client, MODE, day(3), 'Beta Quest', TODAY);
+
+      expect(replaced).toEqual({ date: day(3), name: 'Beta Quest', previous: 'Alpha Quest' });
+      expect((await puzzleFor(day(3)))?.name).toBe('Beta Quest');
+      const { rows } = await client.query('select count(*)::int as n from puzzle');
+      expect(rows[0].n).toBe(1);
+    });
+
+    it('accepts today, and finds the game by id, slug or name in any case', async () => {
+      await overridePuzzle(client, MODE, day(0), games[2].id, TODAY);
+      expect((await puzzleFor(day(0)))?.name).toBe('Gamma Quest');
+      await overridePuzzle(client, MODE, day(1), 'alpha-quest', TODAY);
+      expect((await puzzleFor(day(1)))?.name).toBe('Alpha Quest');
+      await overridePuzzle(client, MODE, day(2), 'bEtA qUeSt', TODAY);
+      expect((await puzzleFor(day(2)))?.name).toBe('Beta Quest');
+    });
+
+    it('refuses a puzzle that anyone has started, and changes nothing', async () => {
+      await overridePuzzle(client, MODE, day(1), 'Alpha Quest', TODAY);
+      await startAttempt((await puzzleFor(day(1)))!.id);
+
+      const message = await rejection(overridePuzzle(client, MODE, day(1), 'Beta Quest', TODAY));
+
+      expect(message).toMatch(/already has 1 attempt/);
+      expect((await puzzleFor(day(1)))?.name).toBe('Alpha Quest');
+    });
+
+    it('refuses a past date', async () => {
+      const message = await rejection(overridePuzzle(client, MODE, day(-1), 'Alpha Quest', TODAY));
+
+      expect(message).toMatch(/in the past/);
+      expect(await puzzleFor(day(-1))).toBeUndefined();
+    });
+
+    it('refuses a game that is not an answer, one that does not exist, and an ambiguous name', async () => {
+      expect(await rejection(overridePuzzle(client, MODE, day(1), ineligibleId, TODAY))).toMatch(
+        /No answer-eligible game/,
+      );
+      expect(await rejection(overridePuzzle(client, MODE, day(1), 'Nope', TODAY))).toMatch(
+        /No answer-eligible game/,
+      );
+      const ambiguous = await rejection(overridePuzzle(client, MODE, day(1), 'twin', TODAY));
+      expect(ambiguous).toMatch(/matches 2 games/);
+      expect(ambiguous).toContain(games[3].id);
+      expect(ambiguous).toContain(games[4].id);
+      expect(await puzzleFor(day(1))).toBeUndefined();
+    });
+
+    it('rejects a date that is not a date', async () => {
+      expect(await rejection(overridePuzzle(client, MODE, '2098-02-30', 'Alpha Quest', TODAY))).toMatch(
+        /calendar date/,
+      );
+    });
+
+    it('is not fooled by a player who starts the puzzle at the same moment', async () => {
+      await overridePuzzle(client, MODE, day(1), 'Alpha Quest', TODAY);
+      const puzzleId = (await puzzleFor(day(1)))!.id;
+      const player = new pg.Client({ connectionString: databaseUrl });
+      await player.connect();
+      await player.query(`set search_path to ${SCHEMA}, public`);
+      try {
+        // The player's attempt is inserted but not yet committed...
+        await player.query('begin');
+        await player.query('insert into attempt (puzzle_id, anon_id) values ($1, $2)', [
+          puzzleId,
+          crypto.randomUUID(),
+        ]);
+
+        // ...when the override starts. It must wait for the player, and then see the attempt.
+        let settled = false;
+        const outcome = rejection(overridePuzzle(client, MODE, day(1), 'Beta Quest', TODAY)).finally(
+          () => {
+            settled = true;
+          },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        expect(settled).toBe(false);
+
+        await player.query('commit');
+        expect(await outcome).toMatch(/already has 1 attempt/);
+        expect((await puzzleFor(day(1)))?.name).toBe('Alpha Quest');
+      } finally {
+        await player.end();
+      }
     });
   });
 });

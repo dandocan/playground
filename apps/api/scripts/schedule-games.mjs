@@ -6,13 +6,17 @@ import {
  dateRange,
   ensurePuzzles,
   listUpcoming,
+  overridePuzzle,
   todayUtc,
 } from "./games-schedule/lib.mjs";
 
 // Usage: schedule-games.mjs [--days 14] [--mode clue-master]            create missing puzzles
 //        schedule-games.mjs --list [--days 14]                          show upcoming answers
+//        schedule-games.mjs --date 2026-12-20 --game "Portal 2"         set a day's answer
 //   --days   how many days after today to cover (today included); default 14
 //   --list   show the puzzles from today on, with their answers (spoilers: for the owner only)
+//   --date and --game   set the answer of a day (today or later) to a game given by id, slug or
+//            exact name; refused when anyone has already started that puzzle
 // Creating is safe to repeat: puzzles that exist are left alone. The pick is the database's
 // create_puzzle() function, the same one the API uses when a puzzle is missing.
 const { values } = parseArgs({
@@ -20,6 +24,8 @@ const { values } = parseArgs({
     days: { type: "string", default: "14" },
     mode: { type: "string", default: DEFAULT_MODE },
     list: { type: "boolean", default: false },
+    date: { type: "string" },
+    game: { type: "string" },
   },
 });
 
@@ -30,6 +36,9 @@ const fail = (message) => {
 
 const days = Number(values.days);
 if (!Number.isInteger(days) || days < 0 || days > 60) fail("--days must be a whole number from 0 to 60.");
+if ((values.date === undefined) !== (values.game === undefined)) fail("--date and --game go together.");
+const override = values.date !== undefined;
+if (override && values.list) fail("--list cannot be combined with --date and --game.");
 
 const url = process.env.DATABASE_URL_UNPOOLED;
 if (!url) fail("DATABASE_URL_UNPOOLED is not set.");
@@ -42,7 +51,12 @@ try {
   console.log(`Target: ${new URL(url).hostname}`);
   const today = todayUtc();
 
-  if (values.list) {
+  if (override) {
+    const result = await overridePuzzle(client, values.mode, values.date, values.game, today);
+    console.log(
+      `${result.date}: ${result.name}` + (result.previous ? ` (was ${result.previous})` : " (new)"),
+    );
+  } else if (values.list) {
     const upcoming = await listUpcoming(client, values.mode, today, days);
     if (upcoming.length === 0) console.log("No puzzles from today on.");
     for (const row of upcoming) {
