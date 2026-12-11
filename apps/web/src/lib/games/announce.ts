@@ -16,19 +16,19 @@ const plural = (count: number) =>
 
 // One sentence for a screen reader after a guess: the outcome and what it unlocked. Null before
 // the first guess.
-export function describeProgress(state: PuzzleState): string | null {
-  const last = state.guesses[state.guesses.length - 1];
+export function describeProgress(puzzle: PuzzleState): string | null {
+  const last = puzzle.guesses[puzzle.guesses.length - 1];
   if (!last) return null;
   if (last.correct)
-    return `Correct! You solved it in ${plural(state.guesses.length)}.`;
-  if (state.status === "lost") {
-    return state.answer
-      ? `Out of guesses. The answer was ${state.answer.name}.`
+    return `Correct! You solved it in ${plural(puzzle.guesses.length)}.`;
+  if (puzzle.status === "lost") {
+    return puzzle.answer
+      ? `Out of guesses. The answer was ${puzzle.answer.name}.`
       : "Out of guesses.";
   }
-  const newest = state.clues.reduce(
+  const newest = puzzle.clues.reduce(
     (a, b) => (b.position > a.position ? b : a),
-    state.clues[0],
+    puzzle.clues[0],
   );
   const outcome = last.gameId === null ? "Skipped." : "Wrong.";
   return newest

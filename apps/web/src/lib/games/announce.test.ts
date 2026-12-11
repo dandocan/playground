@@ -33,12 +33,12 @@ describe("describeProgress", () => {
   });
 
   it("describes a picture clue without a game name", () => {
-    const state = puzzleState({
+    const puzzle = puzzleState({
       guesses: [wrongGuess(1)],
       clues: [textClue(1), imageClue(9)],
     });
 
-    expect(describeProgress(state)).toBe("Wrong. Clue 9 unlocked: Cover.");
+    expect(describeProgress(puzzle)).toBe("Wrong. Clue 9 unlocked: Cover.");
   });
 
   it("announces a win with the number of guesses", () => {
@@ -58,13 +58,13 @@ describe("describeProgress", () => {
   });
 
   it("announces a loss with the answer", () => {
-    const state = puzzleState({
+    const puzzle = puzzleState({
       status: "lost",
       guesses: [wrongGuess(1)],
       answer: { id: "a", name: "The Answer", year: 2015, coverUrl: null },
     });
 
-    expect(describeProgress(state)).toBe(
+    expect(describeProgress(puzzle)).toBe(
       "Out of guesses. The answer was The Answer.",
     );
   });

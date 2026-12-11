@@ -7,6 +7,7 @@ import {
   correctGuess,
   imageClue,
   puzzleState,
+  results,
   skippedGuess,
   textClue,
   wrongGuess,
@@ -120,13 +121,14 @@ describe("ClueMasterGame", () => {
     );
   });
 
-  it("shows the answer and no guess box once the puzzle is finished", async () => {
+  it("shows the result card and no guess box once the puzzle is finished", async () => {
     today.mockResolvedValue(
       puzzleState({
         status: "won",
         guesses: [wrongGuess(1), correctGuess(2)],
         clues: [textClue(1), textClue(2)],
         answer: { id: "a", name: "The Answer", year: 2015, coverUrl: null },
+        results: results(),
       }),
     );
     setup();
@@ -136,6 +138,9 @@ describe("ClueMasterGame", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("The game was The Answer (2015)."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "How today's players did" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByText(/to unlock/)).not.toBeInTheDocument();

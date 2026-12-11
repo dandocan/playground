@@ -5,31 +5,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isGamesApiError } from "@/lib/games/errors";
-import type { PuzzleState } from "@/lib/games/types";
 import { ClueList } from "./clue-list";
 import { ClueProgress } from "./clue-progress";
 import { GameSearch } from "./game-search";
 import { GuessHistory } from "./guess-history";
+import { ResultCard } from "./result-card";
 import { useClueMaster } from "./use-clue-master";
-
-function Finished({ state }: { state: PuzzleState }) {
-  const won = state.status === "won";
-  return (
-    <div className="rounded-xl border p-4">
-      <p className="font-medium">
-        {won
-          ? `You solved it in ${state.guesses.length} ${state.guesses.length === 1 ? "guess" : "guesses"}!`
-          : "Out of guesses."}
-      </p>
-      {state.answer && (
-        <p className="mt-1 text-sm text-muted-foreground">
-          The game was {state.answer.name}
-          {state.answer.year !== null && ` (${state.answer.year})`}.
-        </p>
-      )}
-    </div>
-  );
-}
 
 function Loading() {
   return (
@@ -47,7 +28,7 @@ function Loading() {
 // Today's Clue Master: the guess box, the clues earned so far and the guesses made.
 export function ClueMasterGame() {
   const game = useClueMaster();
-  const { state } = game;
+  const { puzzle } = game;
   const searchBox = useRef<HTMLButtonElement>(null);
 
   // Sending a guess disables the box, which drops focus; give it back once the answer is in.
@@ -57,7 +38,7 @@ export function ClueMasterGame() {
     wasPending.current = game.pending;
   }, [game.pending]);
 
-  if (!state) {
+  if (!puzzle) {
     if (game.loading) return <Loading />;
     if (isGamesApiError(game.loadError, "unavailable")) {
       return (
@@ -82,11 +63,11 @@ export function ClueMasterGame() {
     );
   }
 
-  const playing = state.status === "playing";
+  const playing = puzzle.status === "playing";
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
-        Puzzle #{state.puzzleNumber}. Every wrong guess unlocks another clue.
+        Puzzle #{puzzle.puzzleNumber}. Every wrong guess unlocks another clue.
       </p>
       {playing ? (
         <GameSearch
@@ -96,7 +77,12 @@ export function ClueMasterGame() {
           triggerRef={searchBox}
         />
       ) : (
-        <Finished state={state} />
+        <ResultCard
+          won={puzzle.status === "won"}
+          answer={puzzle.answer}
+          guessCount={puzzle.guesses.length}
+          results={puzzle.results}
+        />
       )}
       {game.guessFailed && (
         <Alert variant="destructive">
@@ -108,17 +94,17 @@ export function ClueMasterGame() {
       )}
       {playing && (
         <ClueProgress
-          guessesMade={state.guesses.length}
-          maxGuesses={state.maxGuesses}
+          guessesMade={puzzle.guesses.length}
+          maxGuesses={puzzle.maxGuesses}
         />
       )}
       <ClueList
-        clues={state.clues}
-        totalClues={state.totalClues}
-        status={state.status}
+        clues={puzzle.clues}
+        totalClues={puzzle.totalClues}
+        status={puzzle.status}
         onImageGiveUp={game.reload}
       />
-      <GuessHistory guesses={state.guesses} />
+      <GuessHistory guesses={puzzle.guesses} />
       <p role="status" className="sr-only">
         {game.announcement}
       </p>
