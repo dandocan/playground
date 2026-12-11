@@ -1,4 +1,4 @@
-import type { Clue, Guess, PuzzleResults, PuzzleState } from "./types";
+import type { Clue, Guess, PlayerStats, PuzzleResults, PuzzleState } from "./types";
 
 // Test data in the shape the API sends. Not imported by application code.
 export const textClue = (position: number, label = "Genres and modes", value = "RPG"): Clue => ({
@@ -68,3 +68,14 @@ export function puzzleState(overrides: Partial<PuzzleState> = {}): PuzzleState {
     ...overrides,
   };
 }
+
+export const playerStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => ({
+  played: 12,
+  wins: 9,
+  losses: 3,
+  winRate: 75,
+  currentStreak: 2,
+  bestStreak: 5,
+  distribution: [0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0],
+  ...overrides,
+});

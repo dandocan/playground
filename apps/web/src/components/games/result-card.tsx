@@ -38,7 +38,15 @@ export function ResultCard({ won, answer, guessCount, results, children }: Resul
         )}
         {results && <p className="mt-1 text-sm text-muted-foreground">{summary(results, won)}</p>}
       </div>
-      {results && <ResultChart results={results} yourGuesses={won ? guessCount : null} />}
+      {results && (
+        <ResultChart
+          distribution={results.distribution}
+          losses={results.losses}
+          yourGuesses={won ? guessCount : null}
+          label="How today's players did"
+          noun="player"
+        />
+      )}
       {children}
     </section>
   );
