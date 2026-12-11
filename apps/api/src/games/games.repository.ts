@@ -21,8 +21,6 @@ const GAME_COLUMNS = `g.id as game_id, g.name, g.release_date::text as release_d
   g.developers, g.publishers, g.genres, g.platforms, g.themes, g.game_modes, g.perspectives,
   g.franchises, g.alt_names, g.cover_url, g.screenshot_urls`;
 
-// Games are not repeated within this many days.
-const NO_REPEAT_DAYS = 365;
 const SEARCH_LIMIT = 8;
 
 type Identity = { column: 'user_id' | 'anon_id'; id: string };
@@ -61,29 +59,15 @@ function toGame(row: Record<string, any>): GameRow {
 export class GamesRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: pg.Pool) {}
 
-  // Today's puzzle, created on first request. Concurrent requests race on the unique
-  // (mode, puzzle_date) key, so exactly one puzzle exists and everyone reads the same row.
+  // Today's puzzle, created on first request if the scheduled job has not already made it. The
+  // pick (a random answer not used in the last year) is the create_puzzle function in migration
+  // 0002, shared with the job; concurrent requests get the same puzzle from it.
   async getOrCreatePuzzle(mode: string, date: string): Promise<PuzzleRow | null> {
     const existing = await this.findPuzzle(mode, date);
     if (existing) return existing;
 
-    // Prefer a game that has not been used recently; fall back to any answer if they all have.
-    for (const excludeRecent of [true, false]) {
-      await this.pool.query(
-        `insert into puzzle (mode, puzzle_date, game_id)
-         select $1, $2::date, g.id from game g
-         where g.answer_eligible
-           and (not $3 or not exists (
-             select 1 from puzzle p
-             where p.game_id = g.id and p.mode = $1 and p.puzzle_date > $2::date - $4::int))
-         order by random() limit 1
-         on conflict (mode, puzzle_date) do nothing`,
-        [mode, date, excludeRecent, NO_REPEAT_DAYS],
-      );
-      const created = await this.findPuzzle(mode, date);
-      if (created) return created;
-    }
-    return null;
+    await this.pool.query('select create_puzzle($1, $2::date)', [mode, date]);
+    return this.findPuzzle(mode, date);
   }
 
   private async findPuzzle(mode: string, date: string): Promise<PuzzleRow | null> {
