@@ -48,7 +48,7 @@ Run these from the repository root:
 | `pnpm env:sync` | Create or update the root `.env.local` with Vercel Development and Preview variables |
 | `pnpm db:migrate` | Apply the Better Auth schema, then the API's SQL migrations (`apps/api/migrations`), to the database in `DATABASE_URL_UNPOOLED` |
 | `pnpm db:reset` | Delete all rows in the dev database except the migration ledger and the game catalogue (`--drop` also drops every table and re-runs both migrations, `--dry-run` only shows the target) |
-| `pnpm games:schedule` | Create the next two weeks of daily puzzles ahead of time (`--list` shows the answers; see "Scheduling puzzles" in the [API guide](apps/api/docs/README.md)) |
+| `pnpm games:schedule` | Create the next two weeks of daily puzzles ahead of time (`--list` shows the answers, `--date D --game G` sets a day's answer; see "Scheduling puzzles" in the [API guide](apps/api/docs/README.md)) |
 | `pnpm games:import` | Fill or refresh the game catalogue from IGDB (`--dry-run` only reports; see "Importing the game catalogue") |
 
 To target one workspace, use commands such as `pnpm --filter web dev`

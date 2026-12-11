@@ -21,3 +21,11 @@ export function listUpcoming(
   from: string,
   days: number,
 ): Promise<{ date: string; name: string; release_date: string | null; attempts: number }[]>;
+
+export function overridePuzzle(
+  client: Client,
+  mode: string,
+  date: string,
+  reference: string,
+  today: string,
+): Promise<{ date: string; name: string; previous: string | null }>;
