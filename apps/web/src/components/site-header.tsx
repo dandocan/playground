@@ -29,6 +29,9 @@ export function SiteHeader() {
         Playground
       </Link>
       <nav className="flex items-center gap-2">
+        <Button asChild variant="ghost">
+          <Link href="/games">Games</Link>
+        </Button>
         {/* The session is read per request, so it streams in behind the static shell. */}
         <Suspense fallback={<Skeleton className="h-9 w-24" />}>
           <HeaderActions />

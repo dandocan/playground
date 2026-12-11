@@ -1,3 +1,4 @@
+import Link from "next/link";
 import styles from "./page.module.css";
 
 export default function Home() {
@@ -14,9 +15,12 @@ export default function Home() {
           </p>
         </div>
         <div className={styles.ctas}>
+          <Link className={styles.primary} href="/games">
+            Play the daily games
+          </Link>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- The API returns a backend response, not a Next.js page. */}
           <a
-            className={styles.primary}
+            className={styles.secondary}
             href="/api"
           >
             Open NestJS API
