@@ -146,6 +146,27 @@ describe("ClueMasterGame", () => {
     expect(screen.queryByText(/to unlock/)).not.toBeInTheDocument();
   });
 
+  it("lets a finished player share a spoiler-free result and shows the time to the next puzzle", async () => {
+    today.mockResolvedValue(
+      puzzleState({
+        status: "won",
+        puzzleNumber: 4,
+        nextPuzzleAt: "2999-01-01T00:00:00.000Z",
+        guesses: [wrongGuess(1), skippedGuess(2), correctGuess(3)],
+        clues: [textClue(1), textClue(2), textClue(3)],
+        answer: { id: "a", name: "The Answer", year: 2015, coverUrl: null },
+      }),
+    );
+    const user = setup();
+
+    await user.click(await screen.findByRole("button", { name: "Share result" }));
+
+    expect(await navigator.clipboard.readText()).toBe(
+      `Clue Master #4\n\u{1F7E5}\u2B1C\u{1F7E9}\n3/11\n${window.location.origin}/games/clue-master`,
+    );
+    expect(screen.getByText(/^Next puzzle in \d+:\d\d:\d\d$/)).toBeInTheDocument();
+  });
+
   it("says there is no puzzle today", async () => {
     today.mockRejectedValue(new GamesApiError("unavailable", "none", 503));
     setup();

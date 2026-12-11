@@ -5,11 +5,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isGamesApiError } from "@/lib/games/errors";
+import { findGame } from "@/lib/games/registry";
+import { buildShareText } from "@/lib/games/share";
 import { ClueList } from "./clue-list";
 import { ClueProgress } from "./clue-progress";
+import { Countdown } from "./countdown";
 import { GameSearch } from "./game-search";
 import { GuessHistory } from "./guess-history";
 import { ResultCard } from "./result-card";
+import { ShareButton } from "./share-button";
 import { useClueMaster } from "./use-clue-master";
 
 function Loading() {
@@ -64,6 +68,16 @@ export function ClueMasterGame() {
   }
 
   const playing = puzzle.status === "playing";
+  // Only reached in the browser (the puzzle is fetched there), so `window` is available.
+  const shareText = playing
+    ? null
+    : buildShareText({
+        puzzleNumber: puzzle.puzzleNumber,
+        status: puzzle.status,
+        guesses: puzzle.guesses,
+        maxGuesses: puzzle.maxGuesses,
+        url: new URL(findGame("clue-master")?.href ?? "/", window.location.origin).href,
+      });
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
@@ -82,7 +96,10 @@ export function ClueMasterGame() {
           answer={puzzle.answer}
           guessCount={puzzle.guesses.length}
           results={puzzle.results}
-        />
+        >
+          {shareText && <ShareButton text={shareText} />}
+          <Countdown target={puzzle.nextPuzzleAt} onReached={game.reload} />
+        </ResultCard>
       )}
       {game.guessFailed && (
         <Alert variant="destructive">
