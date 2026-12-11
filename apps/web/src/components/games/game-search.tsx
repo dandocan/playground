@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronsUpDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,11 +17,19 @@ type GameSearchProps = {
   disabled?: boolean;
   // A guess is being sent.
   pending?: boolean;
+  // For returning focus to the box after a guess has been sent.
+  triggerRef?: Ref<HTMLButtonElement>;
 };
 
 // The guess box: a button that opens a list of matching games, and a Skip button. A guess is
 // always a game picked from the list, so a typo cannot cost a guess.
-export function GameSearch({ onGuess, onSkip, disabled = false, pending = false }: GameSearchProps) {
+export function GameSearch({
+  onGuess,
+  onSkip,
+  disabled = false,
+  pending = false,
+  triggerRef,
+}: GameSearchProps) {
   const [open, setOpen] = useState(false);
   const { query, setQuery, results, status } = useGameSearch();
   const blocked = disabled || pending;
@@ -41,6 +49,7 @@ export function GameSearch({ onGuess, onSkip, disabled = false, pending = false 
       <Popover open={open && !blocked} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <Button
+            ref={triggerRef}
             type="button"
             variant="outline"
             role="combobox"

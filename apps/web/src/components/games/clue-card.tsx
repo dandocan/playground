@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 type ClueCardProps = {
@@ -6,13 +6,15 @@ type ClueCardProps = {
   label: string;
   // True for the clue unlocked by the latest guess.
   highlighted?: boolean;
+  ref?: Ref<HTMLLIElement>;
   children: ReactNode;
 };
 
 // One unlocked clue: its number, what it is about, and the clue itself.
-export function ClueCard({ position, label, highlighted = false, children }: ClueCardProps) {
+export function ClueCard({ position, label, highlighted = false, ref, children }: ClueCardProps) {
   return (
     <li
+      ref={ref}
       className={cn(
         "flex gap-3 rounded-xl border bg-card p-4 text-card-foreground",
         highlighted && "border-primary ring-2 ring-primary/20",
