@@ -46,8 +46,12 @@ if (!url) fail("DATABASE_URL_UNPOOLED is not set.");
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
-  const { rows } = await client.query("select to_regclass('public.puzzle') as puzzle");
-  if (!rows[0].puzzle) fail("The puzzle table does not exist. Run `pnpm db:migrate` first.");
+  const { rows } = await client.query(
+    "select to_regclass('public.puzzle') as puzzle, to_regproc('create_puzzle') as pick",
+  );
+  if (!rows[0].puzzle || !rows[0].pick) {
+    fail("The games schema is missing or out of date (needs migration 0002). Run `pnpm db:migrate`, or release, first.");
+  }
   console.log(`Target: ${new URL(url).hostname}`);
   const today = todayUtc();
 

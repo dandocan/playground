@@ -113,7 +113,7 @@ For IGDB, `game_type` decides what is imported: main games, remakes, remasters a
 - `pnpm games:schedule --list [--days 14]` prints the upcoming puzzles with their answers and how many players have started each. These are spoilers: use it only on your own machine or in a private run.
 - `pnpm games:schedule --date 2026-12-20 --game "Portal 2"` sets that day's answer (the game is given by id, slug or exact name; an ambiguous name lists the ids). It is refused for a past date, for a game that cannot be an answer, and for a puzzle that anyone has already started. The puzzle row is locked first and the attempts are counted in a separate statement afterwards, so a player who starts at that very moment is either counted or held off until the override has finished; `test/games-schedule.integration-spec.ts` tests that race. `--date` and `--game` go together and cannot be combined with `--list`.
 
-The weekly GitHub workflow that runs the first form is the next slice of the plan (item 7b); until then run it by hand. The API still creates a missing puzzle on the first request, so a day is never without one.
+The **Games schedule** workflow (`.github/workflows/games-schedule.yml`) runs the first form weekly for staging and production, and by hand with a chosen target and number of days; see "Scheduling the daily puzzles" in the [root README](../../../README.md). The script stops with a clear message when the database lacks migration `0002`. The API still creates a missing puzzle on the first request, so a day is never without one.
 
 The importer's `.d.mts` files exist so the TypeScript tests can import the `.mjs` scripts with types. Update them when you change an exported signature.
 

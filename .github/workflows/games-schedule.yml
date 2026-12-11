@@ -1,0 +1,67 @@
+name: Games schedule
+
+# Creates the daily puzzles ahead of time (see docs/plans/clue-master/plan.md, item 7b), so the
+# owner can preview or change an answer before it goes live. It only adds puzzles that do not exist
+# yet, so it is safe to repeat; and the API still creates a missing puzzle on the first request, so
+# a skipped or failed run never leaves a day without one.
+#
+# Every Monday it runs for staging and production, covering today and the next 14 days: each run
+# leaves at least a week of puzzles beyond the next one. The production run waits for the
+# reviewer's approval of the `production` environment, like the other production workflows. Run it
+# by hand to choose a target or a number of days. It never prints the answers.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which database to schedule puzzles in"
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      days:
+        description: "How many days after today to cover (0 to 60)"
+        type: string
+        default: "14"
+
+permissions:
+  contents: read
+
+jobs:
+  schedule:
+    name: Schedule puzzles in ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    # A waiting production approval must not hold up, or cancel, the staging run.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["staging","production"]' || format('["{0}"]', inputs.target)) }}
+    # Each environment holds DATABASE_URL_UNPOOLED for its Neon branch; production can require a
+    # reviewer's approval.
+    environment: ${{ matrix.target }}
+    # Shares a group with the other workflows that touch the same database.
+    concurrency:
+      group: db-${{ matrix.target }}
+      cancel-in-progress: false
+    steps:
+      - name: Check branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from main."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Schedule puzzles
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          # Passed through the environment, not pasted into the script; the script checks it.
+          DAYS: ${{ inputs.days || '14' }}
+        run: pnpm games:schedule --days "$DAYS"
