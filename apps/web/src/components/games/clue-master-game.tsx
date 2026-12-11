@@ -12,8 +12,10 @@ import { ClueProgress } from "./clue-progress";
 import { Countdown } from "./countdown";
 import { GameSearch } from "./game-search";
 import { GuessHistory } from "./guess-history";
+import { PersonalStats } from "./personal-stats";
 import { ResultCard } from "./result-card";
 import { ShareButton } from "./share-button";
+import { SignInNudge } from "./sign-in-nudge";
 import { useClueMaster } from "./use-clue-master";
 
 function Loading() {
@@ -91,15 +93,19 @@ export function ClueMasterGame() {
           triggerRef={searchBox}
         />
       ) : (
-        <ResultCard
-          won={puzzle.status === "won"}
-          answer={puzzle.answer}
-          guessCount={puzzle.guesses.length}
-          results={puzzle.results}
-        >
-          {shareText && <ShareButton text={shareText} />}
-          <Countdown target={puzzle.nextPuzzleAt} onReached={game.reload} />
-        </ResultCard>
+        <>
+          <ResultCard
+            won={puzzle.status === "won"}
+            answer={puzzle.answer}
+            guessCount={puzzle.guesses.length}
+            results={puzzle.results}
+          >
+            {shareText && <ShareButton text={shareText} />}
+            <Countdown target={puzzle.nextPuzzleAt} onReached={game.reload} />
+          </ResultCard>
+          {!puzzle.signedIn && <SignInNudge />}
+          <PersonalStats />
+        </>
       )}
       {game.guessFailed && (
         <Alert variant="destructive">

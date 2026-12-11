@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getToday, searchGames, submitGuess } from "@/lib/games/api";
+import { getStats, getToday, searchGames, submitGuess } from "@/lib/games/api";
 import { GamesApiError } from "@/lib/games/errors";
 import {
   correctGuess,
   imageClue,
+  playerStats,
   puzzleState,
   results,
   skippedGuess,
@@ -18,6 +19,7 @@ import { ClueMasterGame } from "./clue-master-game";
 vi.mock("@/lib/games/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/games/api")>()),
   getToday: vi.fn(),
+  getStats: vi.fn(),
   submitGuess: vi.fn(),
   searchGames: vi.fn(),
 }));
@@ -25,6 +27,7 @@ vi.mock("@/lib/games/api", async (importOriginal) => ({
 const today = vi.mocked(getToday);
 const guess = vi.mocked(submitGuess);
 const search = vi.mocked(searchGames);
+const stats = vi.mocked(getStats);
 const portal = { id: "p1", name: "Portal", year: 2007 };
 
 function setup() {
@@ -43,6 +46,7 @@ beforeEach(() => {
   today.mockReset();
   guess.mockReset();
   search.mockReset().mockResolvedValue([portal]);
+  stats.mockReset().mockResolvedValue({ personal: playerStats(), today: null });
 });
 
 describe("ClueMasterGame", () => {
@@ -165,6 +169,36 @@ describe("ClueMasterGame", () => {
       `Clue Master #4\n\u{1F7E5}\u2B1C\u{1F7E9}\n3/11\n${window.location.origin}/games/clue-master`,
     );
     expect(screen.getByText(/^Next puzzle in \d+:\d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("shows a finished player their stats, and tells a guest how to keep them", async () => {
+    const finished = {
+      status: "lost" as const,
+      guesses: [wrongGuess(1)],
+      clues: [textClue(1)],
+      answer: { id: "a", name: "The Answer", year: 2015, coverUrl: null },
+    };
+    today.mockResolvedValue(puzzleState({ ...finished, signedIn: false }));
+    const { unmount } = render(<ClueMasterGame />, { wrapper: createQueryWrapper().Wrapper });
+
+    expect(await screen.findByRole("heading", { name: "Your stats" })).toBeInTheDocument();
+    expect(screen.getByText(/You are playing as a guest/)).toBeInTheDocument();
+    unmount();
+
+    today.mockResolvedValue(puzzleState({ ...finished, signedIn: true }));
+    render(<ClueMasterGame />, { wrapper: createQueryWrapper().Wrapper });
+
+    expect(await screen.findByRole("heading", { name: "Your stats" })).toBeInTheDocument();
+    expect(screen.queryByText(/You are playing as a guest/)).not.toBeInTheDocument();
+  });
+
+  it("does not ask for stats while the puzzle is being played", async () => {
+    today.mockResolvedValue(puzzleState());
+    setup();
+
+    await screen.findByRole("combobox");
+
+    expect(stats).not.toHaveBeenCalled();
   });
 
   it("says there is no puzzle today", async () => {
