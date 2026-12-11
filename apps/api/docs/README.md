@@ -105,6 +105,15 @@ The API's tables (the game catalogue, daily puzzles and attempts; see [the Clue 
 
 For IGDB, `game_type` decides what is imported: main games, remakes, remasters and expanded games are guessable, and only main games and remakes can be the daily answer. Editions (`version_parent`), DLC and the like are skipped. Tests: `test/games-import.spec.ts` (unit, including pagination and retry against a fake API) and `test/games-import.integration-spec.ts` (the upsert against Postgres, run with `TEST_DATABASE_URL`).
 
+## Scheduling puzzles
+
+`pnpm games:schedule` (`scripts/schedule-games.mjs`, logic in `scripts/games-schedule/lib.mjs`) works on the `puzzle` table through `DATABASE_URL_UNPOOLED`, like the importer. It needs the migrations applied (`pnpm db:migrate`). Dates are UTC days.
+
+- `pnpm games:schedule [--days 14]` creates the missing puzzles from today through `--days` days ahead (so 15 days by default), in date order, through the database's `create_puzzle()` function: the same pick the API makes when a puzzle is missing. Puzzles that already exist are left alone, so repeating it is safe and a run that finds everything in place does nothing.
+- `pnpm games:schedule --list [--days 14]` prints the upcoming puzzles with their answers and how many players have started each. These are spoilers: use it only on your own machine or in a private run.
+
+Setting a day's answer by hand (`--date` and `--game`) and the weekly GitHub workflow that runs the first form are the next slices of the plan (item 7b); until then run it by hand. The API still creates a missing puzzle on the first request, so a day is never without one.
+
 The importer's `.d.mts` files exist so the TypeScript tests can import the `.mjs` scripts with types. Update them when you change an exported signature.
 
 The auth integration test (`test/auth-session.integration-spec.ts`, `pnpm test:integration`) signs a user in with the real web auth config and checks that `AuthService` accepts the resulting session cookie, so a change to the secret, cookie names or base URL on either side fails the test. It needs a Postgres database with the auth schema and is skipped unless `TEST_DATABASE_URL` is set. CI runs it against a Postgres service container. To run it locally, start a throwaway Postgres (for example `docker run -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=auth_test -p 5432:5432 postgres:17-alpine`), then set `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET` and `TEST_DATABASE_URL` in the shell, run `pnpm db:migrate`, and finally `pnpm test:integration`. The test only creates and removes its own user, but do not point it at a database you care about.

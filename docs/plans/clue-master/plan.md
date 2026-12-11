@@ -17,7 +17,7 @@ Pull requests are kept small from here on: about 400 hand-written lines and 10 f
 | 5 | Games module in the API | **Done** (PR #69). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. |
 | 6 | Signed processed image endpoint | **Done** (PR #70). Signed links on picture clues, the blurred cover, the cropped and full screenshots, immutable caching. See "Facts from building item 6". |
 | 7 | Games hub and Clue Master UI | **Done** as the series below (7.1 to 7.10; the game is live on staging). Needs only the API as it is documented here and in `apps/api/docs/README.md`. |
-| 7b | Schedule puzzles ahead (nice to have) | **In progress, before item 9, as three PRs** (decided with the owner on 2026-12-11, who chose the `production` environment with its approval click for the weekly run, and all three PRs): **7b.1** the Postgres `create_puzzle` function (in review, #95), **7b.2** the `games:schedule` script (`--days`, `--list`, override), **7b.3** the weekly workflow and docs. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
+| 7b | Schedule puzzles ahead (nice to have) | **In progress, before item 9, as four PRs** (decided with the owner on 2026-12-11, who chose the `production` environment with its approval click for the weekly run): **7b.1** the Postgres `create_puzzle` function (done, #95), **7b.2a** the `games:schedule` script to create ahead and `--list` (in review), **7b.2b** its `--date/--game` override (the first version of 7b.2 was 551 lines in 10 files, so it was split; the override is written and tested and waits for 7b.2a to merge), **7b.3** the weekly workflow and docs. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
 | 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Items 5 and 6 have theirs in their PRs. |
 | 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
@@ -57,9 +57,10 @@ UI decisions already made (so an implementer need not ask):
 - **Tests:** logic and components use Vitest co-located as `*.test.ts(x)` with explicit imports from `vitest` (no globals); the existing `test/*.test.mjs` Node tests stay. Presentational components take data and callbacks as props, so stories and tests need no network.
 
 State of the world:
-- Production and `dev` both have the games schema and the full catalogue. The `/games` routes (items 5 and 6) are merged but reach production only with the next release, and nothing in the web app uses them yet, so nothing is visible to users.
+- Production and `dev` both have the games schema and the full catalogue (production without migration `0002` until the next release). The API's `/games` routes reach production only with the next release.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- Slices 7.1 to 7.4 are merged (Vitest and Testing Library, the command and popover components, the API client and helpers in `apps/web/src/lib/games/`, the clue display components in `apps/web/src/components/games/`), as is the `@testing-library/jest-dom` 7.0.1 fix. Slice 7.5a (guess history and the search hook) is merged too. Slices 7.5a and 7.5b (guess history, the search hook and the `GameSearch` box) are merged. The web series 7.1 to 7.10 is merged: the game is linked from the site and live on staging (production waits for the release, see item 9). Now item 7b, scheduled puzzles: 7b.1 (the `create_puzzle` function, API only) is in review (#95). The refactoring detour that moved client-side requests onto TanStack Query (`@tanstack/react-query`) is done (#83 and #84): `QueryProvider`, `lib/query-client.ts`, `lib/games/queries.ts` and `useGameSearch()` as a query. 7.6 and later slices use that query layer.
+- **The web UI series 7.1 to 7.10 is merged** (including a TanStack Query detour, #83 and #84): the game is playable at `/games/clue-master` and linked from the header, the home page and `/games`; it is live on staging, and production gets it with the next release, which should wait for item 9.
+- **Item 7b (scheduled puzzles) is in progress.** 7b.1, the `create_puzzle` Postgres function (#95), is merged. 7b.2a (`pnpm games:schedule`: create ahead and `--list`) is in review; then 7b.2b (the `--date/--game` override) and 7b.3 (the weekly workflow and docs). The owner chose the `production` environment, with its approval click, for the weekly run.
 
 Facts from building item 6 (the pictures) that the UI relies on:
 - **Picture clues now carry a `url`**: `{position, kind: 'image', stage, url}`, where `url` is a ready-to-use path such as `/api/games/images/<puzzle id>.cover.<signature>`. Use it as an `<img src>` as it is; do not build the path yourself. Links appear only with the clue the player has earned. Everyone gets the same link for a puzzle and stage.
@@ -249,7 +250,7 @@ How the plan keeps that option open at almost no cost:
 ## Out of scope for v1 (and how the design leaves room)
 - Archive of past puzzles: `puzzle` is already keyed by date and mode.
 - More modes (screenshot zoom, cover pixel-reveal, higher or lower, etc.): `mode` column and `/games/<slug>` registry.
-- Admin override of a day's answer: possible by inserting a `puzzle` row in advance; item 7b makes this a command.
+- Admin override of a day's answer: `pnpm games:schedule --date D --game G` (item 7b.2b).
 - Accepting alternative editions or remasters as correct: v1 filters editions and DLC out of the answer pool, and a later `same_as` link can accept them.
 
 ## Work breakdown
