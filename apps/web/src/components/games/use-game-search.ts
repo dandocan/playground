@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { isAbortError } from "@/lib/games/errors";
 import { MIN_SEARCH_LENGTH } from "@/lib/games/api";
-import type { GameHit } from "@/lib/games/types";
-
-export type SearchFn = (query: string, options: { signal: AbortSignal }) => Promise<GameHit[]>;
+import { searchQueryOptions } from "@/lib/games/queries";
 
 export type GameSearchStatus =
   // Too little typed to search yet.
@@ -17,43 +15,30 @@ export type GameSearchStatus =
 
 export const SEARCH_DELAY_MS = 250;
 
-type Settled = { query: string; results: GameHit[]; failed: boolean };
-
 // Autocomplete state for the guess box: the typed text, and the matches for it. Searching waits
-// until typing pauses, needs at least two characters, and cancels the request for text that has
-// since been replaced, so a slow answer can never overwrite a newer one. `search` should be a
-// stable function (a module-level one, or memoised).
-export function useGameSearch(search: SearchFn, delay: number = SEARCH_DELAY_MS) {
+// until typing pauses and needs at least two characters. The request itself is a query, so answers
+// are cached per text, the request for text that has been replaced is cancelled, and a late answer
+// can never overwrite a newer one.
+export function useGameSearch(delay: number = SEARCH_DELAY_MS) {
   const [query, setQuery] = useState("");
-  const [settled, setSettled] = useState<Settled | null>(null);
   const trimmed = query.trim();
-  const active = trimmed.length >= MIN_SEARCH_LENGTH;
   const searchFor = useDebouncedValue(trimmed, delay);
+  const active = trimmed.length >= MIN_SEARCH_LENGTH;
+  const search = useQuery({
+    ...searchQueryOptions(searchFor),
+    enabled: searchFor.length >= MIN_SEARCH_LENGTH,
+  });
 
-  useEffect(() => {
-    if (searchFor.length < MIN_SEARCH_LENGTH) return;
-    const controller = new AbortController();
-    search(searchFor, { signal: controller.signal }).then(
-      (results) => {
-        if (!controller.signal.aborted) setSettled({ query: searchFor, results, failed: false });
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted || isAbortError(error)) return;
-        setSettled({ query: searchFor, results: [], failed: true });
-      },
-    );
-    return () => controller.abort();
-  }, [searchFor, search]);
-
-  // Answers are kept with the text they were for, so one that arrives late is ignored.
-  const current = active && settled?.query === trimmed ? settled : null;
+  // The query follows the debounced text, so until it catches up with what is typed there is
+  // nothing to show for it yet.
+  const caughtUp = active && searchFor === trimmed;
   const status: GameSearchStatus = !active
     ? "idle"
-    : !current
+    : !caughtUp || search.isPending
       ? "loading"
-      : current.failed
+      : search.isError
         ? "error"
         : "ready";
 
-  return { query, setQuery, results: current?.results ?? [], status };
+  return { query, setQuery, results: caughtUp && search.data ? search.data : [], status };
 }
