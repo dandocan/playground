@@ -18,6 +18,7 @@ pnpm dev
 - Frontend: http://localhost:3000
 - Backend: http://localhost:3001 (returns `Hello World!`)
 - Proxied backend: http://localhost:3000/api
+- Daily games: http://localhost:3000/games (they need the game catalogue; see "Importing the game catalogue")
 
 The Next.js runtime proxy forwards `/api` and `/api/*` to NestJS, stripping the `/api` prefix.
 Frontend requests can use relative URLs such as `fetch('/api')`, without CORS configuration.

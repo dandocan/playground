@@ -4,7 +4,7 @@
 
 ## Current status
 
-_Last updated: 2026-12-10._
+_Last updated: 2026-12-11._
 
 Pull requests are kept small from here on: about 400 hand-written lines and 10 files at most, one concern each, sequential, never stacked (see "Pull request size" in `.github/copilot-instructions.md` and the `split-into-pull-requests` skill). Item 7 is therefore delivered as the series 7.1 to 7.10 below. Update this table in every PR of the series.
 
@@ -16,12 +16,12 @@ Pull requests are kept small from here on: about 400 hand-written lines and 10 f
 | 4 | Catalogue import | **Done** (PR #63). The `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` secrets are in the `staging` and `production` GitHub environments. The **Games import** workflow has run for both targets: 10,829 games each, 1,464 answer-eligible. |
 | 5 | Games module in the API | **Done** (PR #69). Search, today, guess and skip, stats, anonymous-to-account claim, optional-auth guard. |
 | 6 | Signed processed image endpoint | **Done** (PR #70). Signed links on picture clues, the blurred cover, the cropped and full screenshots, immutable caching. See "Facts from building item 6". |
-| 7 | Games hub and Clue Master UI | In progress, as the ten PRs below. Needs only the API as it is documented here and in `apps/api/docs/README.md`. |
+| 7 | Games hub and Clue Master UI | In progress; 7.10 (navigation) is the last slice, as the series below. Needs only the API as it is documented here and in `apps/api/docs/README.md`. |
 | 7b | Schedule puzzles ahead (nice to have) | **Recommended after 7.10, before 9. Not blocking.** Not started. A weekly job creates the next 14 days of puzzles and lets the owner preview or override them; lazy creation stays as the safety net. See "Scheduling puzzles ahead" below. |
 | 8 | Remaining tests | Not started; most tests should be written alongside 5 to 7. Items 5 and 6 have theirs in their PRs. |
 | 9 | Docs, smoke check, attribution, rollout | Not started. Set `FIRST_PUZZLE_DATE` (`apps/api/src/games/puzzle-date.ts`) to the launch date. |
 
-### Item 7: the web UI as ten pull requests
+### Item 7: the web UI as a series of pull requests
 
 Decided with the owner on 2026-12-09: sequential PRs (the next branch starts from `main` after the previous one merges), Vitest plus Testing Library for web component tests, and the first playable version includes everything below. Titles are suggestions. "Reachable" means a user can get there through the UI.
 
@@ -42,8 +42,8 @@ Decided with the owner on 2026-12-09: sequential PRs (the next branch starts fro
 | 7.8a | `feat(web): add the Clue Master stats panel and sign-in nudge` | `StatsPanel` (played, win rate, streaks, guess distribution; `ResultChart` generalised to take a distribution, a label and what is counted), `SignInNudge` for guests (links to `/sign-in` and `/sign-up`); stories; tests. Not yet shown on the page. Split from the original 7.8. | ~250 | no | **Done** (#90) |
 | 7.8b | `feat(web): show Clue Master stats and the nudge to finished players` | `PersonalStats` (fetches `statsQueryOptions()` only when shown; a quiet line on failure) and the nudge for guests, below the result card; tests. | ~150 | only by URL | **Done** (#91) |
 | 7.9a | `feat(web): add a safe destination helper for sign-in redirects` | `lib/auth-redirect.ts`: `safeNextPath` (only a plain path on this site: a single leading `/`, no other origin once parsed, dot segments resolved, no `/api` or auth pages, percent-escapes decoded before checking; otherwise `/account`) and `withNext`. Pure and unused until 7.9b. Hostile-input tests, including an exhaustive check over short strings. Split from the original 7.9, which is security-sensitive and so gets its own PR first. | ~200 | no | **Done** (#92) |
-| 7.9b | `feat(web): return to the page you came from after signing in` | Sign-in, sign-up and the social buttons use `next` (read with `useSearchParams`) for the callback URL and the redirect; `GuestPage` sends a signed-in visitor there; links between the auth pages carry it; the guest nudge links with `?next=/games/clue-master`; tests. | ~250 | yes (auth pages) | In review (#93) |
-| 7.10 | `feat(web): add the games hub and navigation` | `/games` hub from the registry, a "Games" header link, a home page link, documentation wrap-up (web guide, README, `project-context.md`, this plan). The feature goes live on staging here. Pull the IGDB attribution in if the hub should credit the source at launch. | ~250 | **yes** | Not started |
+| 7.9b | `feat(web): return to the page you came from after signing in` | Sign-in, sign-up and the social buttons use `next` (read with `useSearchParams`) for the callback URL and the redirect; `GuestPage` sends a signed-in visitor there; links between the auth pages carry it; the guest nudge links with `?next=/games/clue-master`; tests. | ~250 | yes (auth pages) | **Done** (#93) |
+| 7.10 | `feat(web): add the games hub and navigation` | `/games` hub from the registry, a "Games" header link, a home page link, documentation wrap-up (web guide, README, `project-context.md`, this plan). The feature goes live on staging here. Pull the IGDB attribution in if the hub should credit the source at launch. | ~250 | **yes** | In review |
 
 7.2 and 7.3 do not depend on each other and may swap. Measure each PR with `git diff --stat main...` before opening; if one has outgrown the target, split it and update this table.
 
@@ -59,7 +59,7 @@ UI decisions already made (so an implementer need not ask):
 State of the world:
 - Production and `dev` both have the games schema and the full catalogue. The `/games` routes (items 5 and 6) are merged but reach production only with the next release, and nothing in the web app uses them yet, so nothing is visible to users.
 - Twitch credentials exist in the root `.env.local` (local), and in both GitHub environments. They are not in Vercel and must not be added there.
-- Slices 7.1 to 7.4 are merged (Vitest and Testing Library, the command and popover components, the API client and helpers in `apps/web/src/lib/games/`, the clue display components in `apps/web/src/components/games/`), as is the `@testing-library/jest-dom` 7.0.1 fix. Slice 7.5a (guess history and the search hook) is merged too. Slices 7.5a and 7.5b (guess history, the search hook and the `GameSearch` box) are merged. Slices 7.1 to 7.9a are merged. Slice 7.9b (returning to the page you came from after signing in) is in review (#93); the next slice is 7.10 (navigation, the go-live). The refactoring detour that moved client-side requests onto TanStack Query (`@tanstack/react-query`) is done (#83 and #84): `QueryProvider`, `lib/query-client.ts`, `lib/games/queries.ts` and `useGameSearch()` as a query. 7.6 and later slices use that query layer.
+- Slices 7.1 to 7.4 are merged (Vitest and Testing Library, the command and popover components, the API client and helpers in `apps/web/src/lib/games/`, the clue display components in `apps/web/src/components/games/`), as is the `@testing-library/jest-dom` 7.0.1 fix. Slice 7.5a (guess history and the search hook) is merged too. Slices 7.5a and 7.5b (guess history, the search hook and the `GameSearch` box) are merged. Slices 7.1 to 7.9b are merged. Slice 7.10 (the `/games` hub, the header and home page links, the documentation wrap-up) is in review: when it merges, the game is linked from the site and goes live on staging; production gets it with the next release, which should wait for 7b (optional) and item 9 (`FIRST_PUZZLE_DATE`, attribution, smoke check). The refactoring detour that moved client-side requests onto TanStack Query (`@tanstack/react-query`) is done (#83 and #84): `QueryProvider`, `lib/query-client.ts`, `lib/games/queries.ts` and `useGameSearch()` as a query. 7.6 and later slices use that query layer.
 
 Facts from building item 6 (the pictures) that the UI relies on:
 - **Picture clues now carry a `url`**: `{position, kind: 'image', stage, url}`, where `url` is a ready-to-use path such as `/api/games/images/<puzzle id>.cover.<signature>`. Use it as an `<img src>` as it is; do not build the path yourself. Links appear only with the clue the player has earned. Everyone gets the same link for a puzzle and stage.
@@ -264,7 +264,7 @@ Each item is meant to be one PR. "Needs" lists the items that must be merged (or
 | 4 | `igdb-import`: provider-based catalogue import | 1, 2 | `apps/api/scripts/import-games.mjs` (`pnpm games:import`), a provider interface with `providers/igdb.mjs` first, a normalised record shape, edition and DLC filtering, the answer-eligibility flag (~1,500 games), resumable and rate limited. `games-import.yml` manual workflow, `.env.example` entries, and the two secrets in the `staging` and `production` GitHub environments (the user adds them). |
 | 5 | `api-games-core`: games module in the API | 2 | `GamesModule`: database provider, repository, clue ladder, lazy puzzle creation, identity (session or anonymous cookie) with claim on sign-in, search, today, guess and skip, stats. Routes use `@OptionalAuth()` (and `@Public()` for search). See "Current status". |
 | 6 | `api-images`: signed processed image endpoint | 5, 1 | HMAC token derived from `BETTER_AUTH_SECRET`, `sharp` cover pixelate and blur, seeded screenshot crop, full screenshot, host allowlist, immutable caching. |
-| 7 | `web-games-ui`: games hub and Clue Master UI | 5, 6 | Delivered as the ten pull requests 7.1 to 7.10 listed in "Current status", not as one PR. |
+| 7 | `web-games-ui`: games hub and Clue Master UI | 5, 6 | Delivered as the series of pull requests 7.1 to 7.10 (several split in two) listed in "Current status", not as one PR. |
 | 8 | `tests-games`: games tests | 6 | Unit tests, the no-leak e2e contract test, Postgres integration tests (concurrency, claim, stats, search), web helper tests; extend the CI integration job. Write tests alongside items 5 to 7 where practical; this item covers what is left. |
 | 9 | `docs-rollout`: docs, smoke test and rollout | 3, 4, 7, 8 | README (including the "Data and image sources" section recording licence status), project-context, API and web docs, an attribution component, smoke check; import into `dev`, verify on staging, import into production, release. |
 
