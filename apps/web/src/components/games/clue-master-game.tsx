@@ -5,31 +5,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isGamesApiError } from "@/lib/games/errors";
-import type { PuzzleState } from "@/lib/games/types";
 import { ClueList } from "./clue-list";
 import { ClueProgress } from "./clue-progress";
 import { GameSearch } from "./game-search";
 import { GuessHistory } from "./guess-history";
+import { ResultCard } from "./result-card";
 import { useClueMaster } from "./use-clue-master";
-
-function Finished({ state }: { state: PuzzleState }) {
-  const won = state.status === "won";
-  return (
-    <div className="rounded-xl border p-4">
-      <p className="font-medium">
-        {won
-          ? `You solved it in ${state.guesses.length} ${state.guesses.length === 1 ? "guess" : "guesses"}!`
-          : "Out of guesses."}
-      </p>
-      {state.answer && (
-        <p className="mt-1 text-sm text-muted-foreground">
-          The game was {state.answer.name}
-          {state.answer.year !== null && ` (${state.answer.year})`}.
-        </p>
-      )}
-    </div>
-  );
-}
 
 function Loading() {
   return (
@@ -96,7 +77,12 @@ export function ClueMasterGame() {
           triggerRef={searchBox}
         />
       ) : (
-        <Finished state={state} />
+        <ResultCard
+          won={state.status === "won"}
+          answer={state.answer}
+          guessCount={state.guesses.length}
+          results={state.results}
+        />
       )}
       {game.guessFailed && (
         <Alert variant="destructive">
