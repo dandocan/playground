@@ -18,7 +18,9 @@ The web app is a Next.js App Router frontend. Root setup and workspace commands 
 
 ## Backend Requests
 
-Call the backend through same-origin paths such as `fetch('/api/users')`. The Node.js route handler proxies `/api` and `/api/*` to `API_URL`, removing the `/api` prefix before forwarding the request. It forwards HTTP methods, bodies, query strings, application headers, and upstream statuses without caching or following redirects. Request bodies are buffered; response bodies are streamed.
+Call the backend through same-origin paths such as `/api/users`. The Node.js route handler proxies `/api` and `/api/*` to `API_URL`, removing the `/api` prefix before forwarding the request. It forwards HTTP methods, bodies, query strings, application headers, and upstream statuses without caching or following redirects. Request bodies are buffered; response bodies are streamed.
+
+Browser-side requests go through [TanStack Query](https://tanstack.com/query) (`@tanstack/react-query`), not `fetch` in components or effects, so loading, error, cancellation, retries and caching are handled in one place. For each feature: a plain fetcher in `src/lib/<feature>/api.ts` (typed, throws a feature error), the query keys and `queryOptions` in `src/lib/<feature>/queries.ts` (pass the query's `signal` on to the fetcher so a cancelled query cancels the request), and components or hooks that call `useQuery(...Options())` or `useMutation`. `QueryProvider` (`src/components/query-provider.tsx`, in the root layout) supplies the client from `makeQueryClient()` in `src/lib/query-client.ts`, which retries only failures that may pass (network and 5xx, through `isRetryableError`). Server-side code (route handlers, server components) and the Better Auth client are not part of this.
 
 On Vercel, the `web` service calls the internal `api` service through a binding that injects `API_URL`. Do not set it manually. Bindings are runtime-only: do not use them in Next.js configuration, static generation, or middleware. The proxy logs missing configuration and connection failures and returns explicit 500 or 502 responses.
 

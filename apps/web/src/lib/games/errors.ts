@@ -37,3 +37,9 @@ export function isGamesApiError(
 ): error is GamesApiError {
   return error instanceof GamesApiError && (kind === undefined || error.kind === kind);
 }
+
+// Worth trying again, because the service may recover. Every other failure would come out the
+// same way, so retrying it only delays the message.
+export function isRetryableError(error: unknown): boolean {
+  return isGamesApiError(error, "network") || isGamesApiError(error, "server");
+}
