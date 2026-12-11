@@ -1,10 +1,25 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { imageClue, textClue } from "@/lib/games/fixtures";
 import { ClueList } from "./clue-list";
 import { ClueProgress } from "./clue-progress";
 
 describe("ClueList", () => {
+  it("scrolls a newly unlocked clue into view, but not on the first render", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { rerender } = render(
+      <ClueList clues={[textClue(1), textClue(2)]} totalClues={11} status="playing" />,
+    );
+    expect(scroll).not.toHaveBeenCalled();
+
+    rerender(
+      <ClueList clues={[textClue(1), textClue(2), textClue(3)]} totalClues={11} status="playing" />,
+    );
+
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(screen.getAllByRole("listitem")[2]);
+  });
+
   it("shows the earned clues in order, with one summary for the locked ones", () => {
     render(
       <ClueList
