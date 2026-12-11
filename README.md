@@ -178,6 +178,29 @@ workflow do.
 - **Data terms:** IGDB's free tier is for non-commercial use. See "Going commercial later" in
   [the Clue Master plan](docs/plans/clue-master/plan.md) before adding ads or paid features.
 
+### Scheduling the daily puzzles
+
+A puzzle is made for each UTC day by the database's `create_puzzle()` function, either ahead of time or,
+if none exists yet, by the API when the first player asks. `pnpm games:schedule` (see "Scheduling puzzles"
+in the [API guide](apps/api/docs/README.md)) makes them ahead of time so you can look at, or change, an
+answer before it goes live.
+
+- **Weekly, automatically:** the **Games schedule** workflow runs every Monday at 03:17 UTC for `staging`
+  and `production` and creates today and the next 14 days (it never prints the answers). Each run leaves
+  at least a week of puzzles beyond the next one, so a late, skipped or failed run is harmless, and the
+  API still makes any missing puzzle. The production run waits for the reviewer's approval of the
+  `production` environment, like the other production workflows: **expect one approval request a week**.
+  It needs the `DATABASE_URL_UNPOOLED` secret in both environments, as the import does.
+- **By hand:** run the workflow from `main` and choose the target and number of days, or run
+  `pnpm games:schedule` locally (it fills your dev database).
+- **Looking at or changing an answer:** `pnpm games:schedule --list` and `--date D --game G` run locally
+  against `DATABASE_URL_UNPOOLED`; to do it for staging or production, put that environment's URL in the
+  shell for the command. Change an answer before anyone has started that puzzle.
+- **Things to know:** run it after the schema is current (staging migrates on every push to `main`,
+  production on every release); GitHub turns scheduled workflows off after 60 days without any repository
+  activity, so re-enable it from the Actions tab if that ever happens. Run it once at launch so the first
+  two weeks exist straight away.
+
 ### Releasing to production
 
 `main` and production are separate deployments:
