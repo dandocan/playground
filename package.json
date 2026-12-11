@@ -23,7 +23,7 @@
   },
   "license": "UNLICENSED",
   "devDependencies": {
-    "concurrently": "10.0.7"
+    "concurrently": "10.1.0"
   },
   "dependencies": {
     "@neon/config": "^1.14.0",
