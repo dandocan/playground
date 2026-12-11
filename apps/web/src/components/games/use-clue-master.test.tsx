@@ -40,7 +40,7 @@ describe("useClueMaster", () => {
 
     const { result } = await setup();
 
-    expect(result.current.state?.puzzleNumber).toBe(4);
+    expect(result.current.puzzle?.puzzleNumber).toBe(4);
     expect(result.current.loadError).toBeNull();
   });
 
@@ -49,18 +49,18 @@ describe("useClueMaster", () => {
 
     const { result } = await setup();
 
-    expect(result.current.state).toBeUndefined();
+    expect(result.current.puzzle).toBeUndefined();
     expect(result.current.loadError).toMatchObject({ kind: "unavailable" });
   });
 
-  it("sends a guess numbered after those already made, then shows the new state and announces it", async () => {
+  it("sends a guess numbered after those already made, then shows the new puzzle and announces it", async () => {
     today.mockResolvedValue(puzzleState());
     guess.mockResolvedValue(afterOne());
     const { result } = await setup();
 
     act(() => result.current.guess(portal));
 
-    await waitFor(() => expect(result.current.state?.guesses).toHaveLength(1));
+    await waitFor(() => expect(result.current.puzzle?.guesses).toHaveLength(1));
     expect(guess).toHaveBeenCalledExactlyOnceWith({ position: 1, gameId: "p1" });
     expect(result.current.announcement).toBe("Wrong. Clue 2 unlocked: Release year.");
 

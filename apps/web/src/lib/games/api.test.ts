@@ -50,10 +50,10 @@ const lastCall = () => {
 
 describe("getToday", () => {
   it("fetches the state without caching and sends cookies", async () => {
-    const state = puzzleState({ puzzleNumber: 9 });
-    fetchMock.mockResolvedValue(json(state));
+    const puzzle = puzzleState({ puzzleNumber: 9 });
+    fetchMock.mockResolvedValue(json(puzzle));
 
-    expect(await getToday()).toEqual(state);
+    expect(await getToday()).toEqual(puzzle);
 
     const { url, init } = lastCall();
     expect(url).toBe("/api/games/clue-master/today");
@@ -74,10 +74,10 @@ describe("getToday", () => {
 
 describe("submitGuess", () => {
   it("posts a picked game or a skip with the guess number", async () => {
-    const state = puzzleState({ status: "won" });
-    fetchMock.mockImplementation(() => Promise.resolve(json(state)));
+    const puzzle = puzzleState({ status: "won" });
+    fetchMock.mockImplementation(() => Promise.resolve(json(puzzle)));
 
-    expect(await submitGuess({ position: 3, gameId: "abc" })).toEqual(state);
+    expect(await submitGuess({ position: 3, gameId: "abc" })).toEqual(puzzle);
 
     const { url, init } = lastCall();
     expect(url).toBe("/api/games/clue-master/today/guess");
