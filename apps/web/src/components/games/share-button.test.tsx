@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRMATION_MS, ShareButton } from "./share-button";
+import { describe, expect, it, vi } from "vitest";
+import { ShareButton } from "./share-button";
 
 function stubClipboard(writeText: ((text: string) => Promise<void>) | undefined) {
   Object.defineProperty(navigator, "clipboard", {
@@ -9,37 +9,40 @@ function stubClipboard(writeText: ((text: string) => Promise<void>) | undefined)
   });
 }
 
-const click = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Share result" })));
+const click = () =>
+  act(async () => fireEvent.click(screen.getByRole("button", { name: "Share result" })));
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+const label = () => document.querySelector('[data-slot="copied-label"]');
 
 describe("ShareButton", () => {
-  it("copies the result and confirms, then goes quiet again", async () => {
+  it("copies the result and shows a short-lived 'Copied' label that removes itself", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     stubClipboard(writeText);
     render(<ShareButton text="Clue Master #4" />);
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(label()).not.toBeInTheDocument();
 
     await click();
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith("Clue Master #4");
-    expect(screen.getByRole("status")).toHaveTextContent("Copied to the clipboard.");
+    expect(label()).toHaveTextContent("Copied");
+    expect(screen.getByRole("status")).toHaveTextContent("Copied");
 
-    act(() => vi.advanceTimersByTime(CONFIRMATION_MS));
+    fireEvent.animationEnd(label()!);
+
+    expect(label()).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
-  it("keeps the confirmation for a full period after the latest copy", async () => {
+  it("starts the label again when copied a second time", async () => {
     stubClipboard(vi.fn().mockResolvedValue(undefined));
     render(<ShareButton text="Clue Master #4" />);
 
     await click();
-    act(() => vi.advanceTimersByTime(CONFIRMATION_MS - 500));
+    const first = label();
     await click();
-    act(() => vi.advanceTimersByTime(1000));
 
-    expect(screen.getByRole("status")).toHaveTextContent("Copied to the clipboard.");
+    expect(first).not.toBeInTheDocument();
+    expect(label()).toBeInTheDocument();
   });
 
   it("shows the text, selected, to copy by hand when the clipboard refuses", async () => {
@@ -48,6 +51,7 @@ describe("ShareButton", () => {
 
     await click();
 
+    expect(label()).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Copying did not work");
     const box = screen.getByLabelText<HTMLTextAreaElement>("Result to copy");
     expect(box).toHaveValue("Clue Master #4");

@@ -43,6 +43,7 @@ body {
 }
 
 @theme inline {
+  --animate-copied: copied 1.2s ease-out forwards;
   --font-heading: var(--font-sans);
   --font-sans: Arial, Helvetica, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
@@ -165,5 +166,20 @@ body {
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* A short-lived label that fades in, stays a moment, and fades out. Opacity only, so it is also
+   fine for people who prefer reduced motion. The component removes it when the animation ends. */
+@keyframes copied {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
