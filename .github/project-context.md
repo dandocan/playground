@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint, a protected `GET /me`, and the daily game routes under `/games` (the Clue Master game; see [the plan](../docs/plans/clue-master/plan.md) for its design and status); a global guard requires a valid Better Auth session on every route not marked `@Public()` or `@OptionalAuth()`. Do not assume a domain model beyond users, sessions and the games tables (`game`, `puzzle`, `attempt`, `guess`) exists. The API serves the game routes, but the web app has no game screens yet.
+This is a pnpm workspace containing a Next.js frontend and a NestJS API. The web app has a landing page and Better Auth authentication (email and password, Google, GitHub) backed by Neon Postgres. The API exposes a public greeting endpoint, a protected `GET /me`, and the daily game routes under `/games` (the Clue Master game; see [the plan](../docs/plans/clue-master/plan.md) for its design and status); a global guard requires a valid Better Auth session on every route not marked `@Public()` or `@OptionalAuth()`. Do not assume a domain model beyond users, sessions and the games tables (`game`, `puzzle`, `attempt`, `guess`) exists. The API serves the game routes, and the web app has the Clue Master page at `/games/clue-master` (not yet linked from the site; navigation comes later in the plan).
 
 See the [README](../README.md) for setup, environment variables, and root commands.
 
