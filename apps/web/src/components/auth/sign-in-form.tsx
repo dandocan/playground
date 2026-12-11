@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   AuthCard,
@@ -12,9 +12,12 @@ import { SocialButtons } from "@/components/auth/social-buttons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { authClient } from "@/lib/auth-client";
+import { safeNextPath, withNext } from "@/lib/auth-redirect";
 
 export function SignInForm() {
   const router = useRouter();
+  // Where to go after signing in: the page the visitor came from, if it is safe to go back to.
+  const next = safeNextPath(useSearchParams().get("next"));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +29,7 @@ export function SignInForm() {
     const { error } = await authClient.signIn.email({
       email: String(form.get("email")),
       password: String(form.get("password")),
-      callbackURL: "/account",
+      callbackURL: next,
     });
     setPending(false);
     if (error) {
@@ -37,7 +40,7 @@ export function SignInForm() {
       );
       return;
     }
-    router.push("/account");
+    router.push(next);
     router.refresh();
   }
 
@@ -47,11 +50,11 @@ export function SignInForm() {
       description="Welcome back. Sign in to your account."
       footer={
         <>
-          No account? <Link href="/sign-up">Sign up</Link>
+          No account? <Link href={withNext("/sign-up", next)}>Sign up</Link>
         </>
       }
     >
-      <SocialButtons />
+      <SocialButtons callbackURL={next} />
       <Separator />
       <form onSubmit={onSubmit} className="grid gap-4">
         {error && <AuthMessage variant="destructive">{error}</AuthMessage>}

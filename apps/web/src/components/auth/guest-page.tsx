@@ -2,11 +2,24 @@ import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeNextPath } from "@/lib/auth-redirect";
 import { getSession } from "@/lib/session";
 
-async function GuestContent({ children }: { children: ReactNode }) {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+// Exported for its test only.
+export async function GuestContent({
+  children,
+  searchParams,
+}: {
+  children: ReactNode;
+  searchParams?: SearchParams;
+}) {
   // Validated, not just a cookie check: a stale cookie must still show the form.
-  if (await getSession()) redirect("/account");
+  if (await getSession()) {
+    // Back to the page the visitor came from, when `next` says so and it is safe.
+    redirect(safeNextPath((await searchParams)?.next));
+  }
   return children;
 }
 
@@ -21,12 +34,19 @@ function GuestFallback() {
   );
 }
 
-// The counterpart of ProtectedPage for sign-in and sign-up: signed-in users are sent to
-// /account. Do not use it for forgot-password or reset-password, which stay reachable.
-export function GuestPage({ children }: { children: ReactNode }) {
+// The counterpart of ProtectedPage for sign-in and sign-up: signed-in users are sent to the
+// `next` page of the URL (see safeNextPath), or /account. Pass the page's `searchParams` so it can
+// be read. Do not use it for forgot-password or reset-password, which stay reachable.
+export function GuestPage({
+  children,
+  searchParams,
+}: {
+  children: ReactNode;
+  searchParams?: SearchParams;
+}) {
   return (
     <Suspense fallback={<GuestFallback />}>
-      <GuestContent>{children}</GuestContent>
+      <GuestContent searchParams={searchParams}>{children}</GuestContent>
     </Suspense>
   );
 }
