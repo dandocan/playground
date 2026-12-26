@@ -235,10 +235,10 @@ importers:
     dependencies:
       '@neon/config':
         specifier: ^1.14.0
-        version: 1.14.8
+        version: 1.19.0
       '@neon/env':
         specifier: ^2.1.3
-        version: 2.1.11
+        version: 2.1.32
     devDependencies:
       concurrently:
         specifier: 10.1.0
@@ -1453,17 +1453,17 @@ packages:
       '@emnapi/core': ^1.7.1 || ^2.0.0-alpha.4
       '@emnapi/runtime': ^1.7.1 || ^2.0.0-alpha.4
 
-  '@neon/config@1.14.8':
-    resolution: {integrity: sha512-ZV5fekwZylMAwVRgjoTPksueAcg5ngpWHt99jaeyYbi2pU+Y13tbWa4Pxeodt7CpWZW470/eqFHHODSQIy94dg==}
+  '@neon/config@1.19.0':
+    resolution: {integrity: sha512-zGQy1v77KR0P48LiBmIw1tMEM1+LTDs7vtPxegyHipxRyvyaSr6W52N0x9FbooAKYshyr4azXhwKerdd36hGTw==}
     engines: {node: '>=20.19.0'}
 
-  '@neon/env@2.1.11':
-    resolution: {integrity: sha512-FCYayg5Qp7Y7fCOJamnpG9ngpVBO16V+z02PhZozMvgwmfLh5JozIEVMSOWKQ/4yP46nPvRYqHMXKsbUiGqw9w==}
+  '@neon/env@2.1.32':
+    resolution: {integrity: sha512-4rKYq0nRuUaBDX4XewyzqJW6flXNv/PWwNxDZ9oKrXe6Ym6dw5mwcx2+olCwp3FvylVPaLMyC/yTuJKjylDUIQ==}
     engines: {node: '>=20.19.0'}
     hasBin: true
 
-  '@neon/sdk@7.16.0':
-    resolution: {integrity: sha512-7qn5BNyNpXGwZiEWR5hElvv1z5lyoKKCcHWKVUu3TY83GYdUshSPa39Aodzio5tGo1bVC0uCS3bApXiZusR2cQ==}
+  '@neon/sdk@8.0.1':
+    resolution: {integrity: sha512-p6NuBiUFuGB0oeSVQpYunOEAQgKDPVCp4B+zkF2plvHKRPt878hoTHMoqbr9nitgxlkE60qdowmDUQ3gq84Ngg==}
     engines: {node: '>=20.19.0'}
 
   '@nestjs/cli@12.0.9':
@@ -6267,6 +6267,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -7627,21 +7628,21 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@neon/config@1.14.8':
+  '@neon/config@1.19.0':
     dependencies:
-      '@neon/sdk': 7.16.0
+      '@neon/sdk': 8.0.1
       jiti: 2.7.0
       zod: 4.6.7
 
-  '@neon/env@2.1.11':
+  '@neon/env@2.1.32':
     dependencies:
-      '@neon/config': 1.14.8
+      '@neon/config': 1.19.0
       yargs: 18.2.0
       zod: 4.6.7
     optionalDependencies:
       '@napi-rs/keyring': 1.3.0
 
-  '@neon/sdk@7.16.0': {}
+  '@neon/sdk@8.0.1': {}
 
   '@nestjs/cli@12.0.9(@types/node@24.19.5)(prettier@3.9.10)':
     dependencies:
